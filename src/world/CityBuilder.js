@@ -1,343 +1,686 @@
 import * as THREE from 'three';
 
+const BASE = import.meta.env.BASE_URL || '/';
+
 export class CityBuilder {
-  constructor(scene, assetManager, isUltra) {
+  constructor(scene, assetManager, highQuality = true) {
     this.scene = scene;
     this.assets = assetManager;
-    this.isUltra = isUltra;
+    this.highQuality = highQuality;
+
     this.world = new THREE.Group();
     this.scene.add(this.world);
-    
+
     this.colliders = [];
     this.clickables = [];
     this.hubs = [];
-    this.techEffects = [];
-    this.cars = [];
+    this.animatedObjects = [];
+    this.roadCars = [];
     this.skyTraffic = [];
+    this.drones = [];
     this.particles = null;
-
-    // Data for instancing
-    this.treeData = [];
-    this.lampData = [];
+    this.waypointMesh = null;
+    this.highlightedHub = null;
   }
 
-  collide(x, z, w, d) {
-    this.colliders.push({ x, z, w: w / 2 + 0.7, d: d / 2 + 0.7 });
+  addColliderCircle(x, z, radius) {
+    this.colliders.push({ type: 'circle', x, z, r: radius });
+  }
+
+  addColliderBox(x, z, w, d) {
+    this.colliders.push({ type: 'box', x, z, hw: w * 0.5 + 0.65, hd: d * 0.5 + 0.65 });
   }
 
   createMesh(geometry, mat, x = 0, y = 0, z = 0, parent = this.world) {
-    const o = new THREE.Mesh(geometry, mat);
-    o.position.set(x, y, z);
-    o.castShadow = !this.isUltra;
-    o.receiveShadow = !this.isUltra;
-    parent.add(o);
-    return o;
+    const mesh = new THREE.Mesh(geometry, mat);
+    mesh.position.set(x, y, z);
+    mesh.castShadow = false;
+    mesh.receiveShadow = this.highQuality;
+    parent.add(mesh);
+    return mesh;
   }
 
   box(w, h, d, x, y, z, mat, parent = this.world) {
-    const geo = this.assets.getBoxGeometry(w, h, d);
-    return this.createMesh(geo, mat, x, y + h / 2, z, parent);
+    return this.createMesh(this.assets.getBoxGeometry(w, h, d), mat, x, y + h * 0.5, z, parent);
   }
 
-  // Record positions for instanced meshes
-  addTree(x, z, s = 1) {
-    this.treeData.push({ x, z, s });
-  }
+  buildGroundAndRoads() {
+    // Ground base plane
+    const ground = this.createMesh(
+      this.assets.getPlaneGeometry(240, 240),
+      this.assets.materials.ground
+    );
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.y = -0.02;
 
-  addLamp(x, z) {
-    this.lampData.push({ x, z });
-  }
+    // Road builder helper
+    const addRoad = (w, d, x, z, withDashes = true) => {
+      const horiz = w > d;
+      const length = Math.max(w, d);
+      const roadW = Math.min(w, d);
 
-  buildInstancedMeshes() {
-    // Trees
-    if (this.treeData.length > 0) {
-      const trunkGeo = this.assets.getCylinderGeometry(0.14, 0.2, 1.35, 8);
-      // Simplify leaves geometry
-      const foliageGeo = new THREE.IcosahedronGeometry(0.95, this.isUltra ? 1 : 2);
-      
-      const trunks = new THREE.InstancedMesh(trunkGeo, this.assets.materials.trunk, this.treeData.length);
-      const foliages = new THREE.InstancedMesh(foliageGeo, this.assets.materials.foliage, this.treeData.length);
-      
-      trunks.castShadow = !this.isUltra;
-      foliages.castShadow = !this.isUltra;
-      
-      const dummy = new THREE.Object3D();
-      this.treeData.forEach((t, i) => {
-        dummy.position.set(t.x, 0.67 * t.s, t.z);
-        dummy.scale.setScalar(t.s);
-        dummy.updateMatrix();
-        trunks.setMatrixAt(i, dummy.matrix);
-        
-        dummy.position.set(t.x, 1.8 * t.s, t.z);
-        dummy.scale.set(t.s, t.s * 1.15, t.s);
-        dummy.updateMatrix();
-        foliages.setMatrixAt(i, dummy.matrix);
-      });
-      this.world.add(trunks, foliages);
-    }
+      // Sidewalk base
+      this.box(w + 2.8, 0.08, d + 2.8, x, -0.04, z, this.assets.materials.sidewalk);
+      // Asphalt surface
+      this.box(w, 0.04, d, x, 0.01, z, this.assets.materials.asphalt);
 
-    // Lamps
-    if (this.lampData.length > 0) {
-      const poleGeo = this.assets.getCylinderGeometry(0.055, 0.075, 3.1, 8);
-      const lightGeo = this.assets.getBoxGeometry(0.48, 0.16, 0.48);
-      
-      const poles = new THREE.InstancedMesh(poleGeo, this.assets.materials.navy, this.lampData.length);
-      const lights = new THREE.InstancedMesh(lightGeo, this.assets.materials.light, this.lampData.length);
-      
-      const dummy = new THREE.Object3D();
-      this.lampData.forEach((l, i) => {
-        dummy.position.set(l.x, 1.55, l.z);
-        dummy.scale.setScalar(1);
-        dummy.updateMatrix();
-        poles.setMatrixAt(i, dummy.matrix);
-        
-        dummy.position.set(l.x, 3.12, l.z);
-        dummy.updateMatrix();
-        lights.setMatrixAt(i, dummy.matrix);
-        
-        // Add point light for each lamp if not ultra (performance)
-        if (!this.isUltra || Math.random() > 0.5) {
-          const pool = new THREE.PointLight('#63e8ff', 2.35, 9, 2);
-          pool.position.set(l.x, 3.05, l.z);
-          this.world.add(pool);
+      // Sleek curb & subtle neon edge strip
+      const inset = roadW * 0.5 + 0.22;
+      if (horiz) {
+        this.box(w, 0.14, 0.26, x, 0.0, z + inset, this.assets.materials.curb);
+        this.box(w, 0.14, 0.26, x, 0.0, z - inset, this.assets.materials.curb);
+      } else {
+        this.box(0.26, 0.14, d, x + inset, 0.0, z, this.assets.materials.curb);
+        this.box(0.26, 0.14, d, x - inset, 0.0, z, this.assets.materials.curb);
+      }
+
+      if (withDashes) {
+        for (let p = -length * 0.5 + 2.6; p < length * 0.5 - 1.5; p += 5.2) {
+          const dashX = horiz ? x + p : x;
+          const dashZ = horiz ? z : z + p;
+          if (Math.hypot(dashX, dashZ) < 12.2) continue;
+          this.box(
+            horiz ? 2.1 : 0.16,
+            0.02,
+            horiz ? 0.16 : 2.1,
+            dashX,
+            0.045,
+            dashZ,
+            this.assets.materials.lanePaint
+          );
         }
-      });
-      this.world.add(poles, lights);
-    }
-  }
-
-  road(w, d, x, z) {
-    const horiz = w > d;
-    const length = Math.max(w, d);
-    const roadWidth = Math.min(w, d);
-    
-    const sidewalk = this.box(w + 2.2, 0.06, d + 2.2, x, -0.055, z, this.assets.materials.pavement);
-    const surface = this.box(w, 0.045, d, x, 0.01, z, this.assets.materials.asphalt);
-    sidewalk.castShadow = surface.castShadow = false;
-    sidewalk.receiveShadow = surface.receiveShadow = true;
-
-    const curbMaterial = this.assets.materials.curb;
-    const curbInset = roadWidth / 2 + 0.23;
-    
-    const curb = (cw, cd, cx, cz) => {
-      const piece = this.box(cw, 0.15, cd, cx, -0.01, cz, curbMaterial);
-      piece.castShadow = false;
+      }
     };
 
-    if (horiz) {
-      curb(w + 1.1, 0.26, x, z + curbInset);
-      curb(w + 1.1, 0.26, x, z - curbInset);
-    } else {
-      curb(0.26, d + 1.1, x + curbInset, z);
-      curb(0.26, d + 1.1, x - curbInset, z);
+    // Cardinal Grand Avenues
+    addRoad(98, 7.6, 0, 0, true);
+    addRoad(7.6, 98, 0, 0, true);
+
+    // Outer Ring Boulevard (x = ±46, z = ±46)
+    addRoad(98, 6.2, 0, -46, true);
+    addRoad(98, 6.2, 0, 46, true);
+    addRoad(6.2, 98, -46, 0, true);
+    addRoad(6.2, 98, 46, 0, true);
+
+    // Central Roundabout Architectural Plaza
+    const plazaDisc = this.createMesh(
+      this.assets.getCylinderGeometry(11.6, 11.9, 0.14, 48),
+      this.assets.materials.plaza,
+      0,
+      0.04,
+      0
+    );
+    plazaDisc.receiveShadow = this.highQuality;
+
+    // Glowing inlaid circuit rings around Central Plaza
+    const ringOuter = new THREE.Mesh(
+      new THREE.RingGeometry(11.15, 11.42, 64),
+      new THREE.MeshBasicMaterial({ color: '#00f0ff', side: THREE.DoubleSide })
+    );
+    ringOuter.rotation.x = -Math.PI / 2;
+    ringOuter.position.y = 0.12;
+    this.world.add(ringOuter);
+
+    const ringInner = new THREE.Mesh(
+      new THREE.RingGeometry(6.35, 6.52, 48),
+      new THREE.MeshBasicMaterial({ color: '#ffb84d', side: THREE.DoubleSide })
+    );
+    ringInner.rotation.x = -Math.PI / 2;
+    ringInner.position.y = 0.125;
+    this.world.add(ringInner);
+  }
+
+  registerAnimNodes(animNodes, phaseOffset = 0) {
+    animNodes.forEach((entry, idx) => {
+      this.animatedObjects.push({ ...entry, phase: phaseOffset + idx * 0.85 });
+    });
+  }
+
+  createBillboardLabel(title, subtitle, accentHex, indexText = '', yHeight = 8.4) {
+    const tex = this.assets.createHoloSignTexture(title, subtitle, accentHex, indexText);
+    const mat = new THREE.SpriteMaterial({
+      map: tex,
+      transparent: true,
+      depthWrite: false,
+    });
+    const sprite = new THREE.Sprite(mat);
+    sprite.scale.set(6.4, 1.75, 1);
+    sprite.position.set(0, yHeight, 0);
+    return sprite;
+  }
+
+  async buildCentralMonolith() {
+    const { scene: monolith, animNodes } = await this.assets.instantiateModel(
+      `${BASE}models/hq_monolith.glb`
+    );
+    monolith.position.set(0, 0.1, 0);
+    this.world.add(monolith);
+    this.registerAnimNodes(animNodes, 0.0);
+    this.addColliderCircle(0, 0, 5.4);
+  }
+
+  async buildDistrictGates() {
+    const gateSpecs = [
+      { x: 0, z: -15.5, rotY: 0, title: 'NORTH QUARTERS', sub: 'AI RESEARCH · SYSTEMS & SILICON', color: '#00f0ff' },
+      { x: 0, z: 15.5, rotY: Math.PI, title: 'SOUTH QUARTERS', sub: 'FULL-STACK WEB · ELO ARENA', color: '#10f5a8' },
+      { x: 15.5, z: 0, rotY: -Math.PI / 2, title: 'EAST CORRIDOR', sub: 'AI LAB · FULL-STACK DISTRICT', color: '#ff2e97' },
+      { x: -15.5, z: 0, rotY: Math.PI / 2, title: 'WEST CORRIDOR', sub: 'SYSTEMS · CPU · DATABASES · ARENA', color: '#ffb84d' },
+    ];
+
+    for (const g of gateSpecs) {
+      const { scene: arch } = await this.assets.instantiateModel(`${BASE}models/arch_gate.glb`);
+      const group = new THREE.Group();
+      group.position.set(g.x, 0, g.z);
+      group.rotation.y = g.rotY;
+      group.add(arch);
+
+      const bannerTex = this.assets.createGateBannerTexture(g.title, g.sub, g.color);
+      const bannerMat = new THREE.MeshBasicMaterial({ map: bannerTex, transparent: true });
+      const frontBanner = new THREE.Mesh(this.assets.getPlaneGeometry(6.8, 1.28), bannerMat);
+      frontBanner.position.set(0, 6.55, 0.65);
+      group.add(frontBanner);
+
+      const backBanner = new THREE.Mesh(this.assets.getPlaneGeometry(6.8, 1.28), bannerMat);
+      backBanner.position.set(0, 6.55, -0.65);
+      backBanner.rotation.y = Math.PI;
+      group.add(backBanner);
+
+      this.world.add(group);
     }
-    
-    // Instead of instancing dashes which is complex for roads, we just create them with BasicMaterial
-    for (let p = -length / 2 + 2.4; p < length / 2 - 1.2; p += 5.4) {
-      const dash = this.box(horiz ? 2.25 : 0.14, 0.052, horiz ? 0.14 : 2.25, horiz ? x + p : x, 0.04, horiz ? z : z + p, this.assets.materials.paint);
-      dash.castShadow = false;
+  }
+
+  async buildProjectPavilion(project, idx) {
+    const group = new THREE.Group();
+    group.position.copy(project.position);
+
+    // Orient pavilion gently toward Central Plaza for natural architectural sightlines
+    const angleToCenter = Math.atan2(-project.position.x, -project.position.z);
+    const modelWrap = new THREE.Group();
+    modelWrap.rotation.y = angleToCenter;
+    group.add(modelWrap);
+
+    const { scene: model, animNodes } = await this.assets.instantiateModel(project.model);
+    modelWrap.add(model);
+    this.registerAnimNodes(animNodes, idx * 1.15);
+
+    // Illuminated walkable plaza halo ring on the ground
+    const ringGeo = new THREE.RingGeometry(4.15, 4.45, 48);
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: project.color,
+      transparent: true,
+      opacity: 0.72,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const groundRing = new THREE.Mesh(ringGeo, ringMat);
+    groundRing.rotation.x = -Math.PI / 2;
+    groundRing.position.y = 0.05;
+    group.add(groundRing);
+
+    // Subtle skyward translucent light spire for long-distance wayfinding
+    const beamMat = new THREE.MeshBasicMaterial({
+      color: project.color,
+      transparent: true,
+      opacity: 0.075,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const beam = new THREE.Mesh(
+      this.assets.getCylinderGeometry(0.18, 1.1, 20, 16, true),
+      beamMat
+    );
+    beam.position.y = 10.2;
+    group.add(beam);
+
+    // Floating crisp hologram nameplate
+    const label = this.createBillboardLabel(
+      project.short,
+      project.primaryLang,
+      project.colorHex,
+      project.index,
+      8.5
+    );
+    group.add(label);
+
+    // Invisible click hitbox volume for effortless raycast picking
+    const hitMesh = new THREE.Mesh(
+      this.assets.getCylinderGeometry(4.2, 4.2, 8.2, 12),
+      new THREE.MeshBasicMaterial({ visible: false })
+    );
+    hitMesh.position.y = 4.1;
+    hitMesh.userData = { targetPlace: project, hubGroup: group };
+    group.add(hitMesh);
+    this.clickables.push(hitMesh);
+
+    // Local warm/accent point light on high quality
+    if (this.highQuality) {
+      const pLight = new THREE.PointLight(project.color, 5.2, 16, 2);
+      pLight.position.set(0, 5.2, 0);
+      group.add(pLight);
+    }
+
+    group.userData = { project, groundRing, beam, label, visited: false };
+    this.hubs.push(group);
+    this.world.add(group);
+    this.addColliderCircle(project.position.x, project.position.z, 3.85);
+  }
+
+  async buildInfoPavilion(infoPlace) {
+    const group = new THREE.Group();
+    group.position.copy(infoPlace.position);
+
+    const modelWrap = new THREE.Group();
+    modelWrap.rotation.y = Math.atan2(-infoPlace.position.x, -infoPlace.position.z);
+    group.add(modelWrap);
+
+    const { scene: model, animNodes } = await this.assets.instantiateModel(infoPlace.model);
+    modelWrap.add(model);
+    this.registerAnimNodes(animNodes, 4.2);
+
+    const groundRing = new THREE.Mesh(
+      new THREE.RingGeometry(4.2, 4.5, 48),
+      new THREE.MeshBasicMaterial({
+        color: infoPlace.color,
+        transparent: true,
+        opacity: 0.78,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    groundRing.rotation.x = -Math.PI / 2;
+    groundRing.position.y = 0.05;
+    group.add(groundRing);
+
+    const label = this.createBillboardLabel(
+      'ABOUT ANTONIO',
+      'PROFILE & SKILLS',
+      infoPlace.colorHex,
+      'HQ',
+      7.4
+    );
+    group.add(label);
+
+    const hitMesh = new THREE.Mesh(
+      this.assets.getCylinderGeometry(4.2, 4.2, 7.2, 12),
+      new THREE.MeshBasicMaterial({ visible: false })
+    );
+    hitMesh.position.y = 3.6;
+    hitMesh.userData = { targetPlace: infoPlace, hubGroup: group };
+    group.add(hitMesh);
+    this.clickables.push(hitMesh);
+
+    if (this.highQuality) {
+      const light = new THREE.PointLight('#ff48c8', 5.5, 16, 2);
+      light.position.set(0, 4.8, 0);
+      group.add(light);
+    }
+
+    group.userData = { project: infoPlace, groundRing, beam: null, label };
+    this.hubs.push(group);
+    this.world.add(group);
+    this.addColliderCircle(infoPlace.position.x, infoPlace.position.z, 3.9);
+  }
+
+  async buildArchitecturalSkyline() {
+    // Interior district towers — clear of all pavilions, roads, and diagonal camera sightlines
+    const interiorTowers = [
+      { x: 13, z: -35, model: 'city_tower_a.glb', scale: [1.05, 1.12, 1.05], rot: 0, w: 7.0, d: 7.0 },
+      { x: 37, z: -35, model: 'city_tower_b.glb', scale: [1.08, 1.18, 1.08], rot: Math.PI / 2, w: 6.8, d: 6.2 },
+      { x: -12, z: -36, model: 'city_tower_b.glb', scale: [1.05, 1.15, 1.05], rot: 0, w: 6.6, d: 6.0 },
+      { x: -37, z: -34, model: 'city_tower_a.glb', scale: [1.0, 1.05, 1.0], rot: Math.PI, w: 6.8, d: 6.8 },
+      { x: 13, z: 36, model: 'city_tower_b.glb', scale: [1.08, 1.15, 1.08], rot: Math.PI, w: 6.8, d: 6.0 },
+      { x: 37, z: 36, model: 'city_tower_a.glb', scale: [1.05, 1.18, 1.05], rot: -Math.PI / 2, w: 7.0, d: 7.0 },
+      { x: 37, z: 26, model: 'city_tower_b.glb', scale: [0.92, 0.92, 0.92], rot: Math.PI / 2, w: 5.8, d: 5.2 },
+      { x: -37, z: 26, model: 'city_tower_b.glb', scale: [0.92, 0.92, 0.92], rot: -Math.PI / 2, w: 5.8, d: 5.2 },
+      { x: -13, z: 36, model: 'city_tower_a.glb', scale: [1.04, 1.12, 1.04], rot: 0, w: 7.0, d: 7.0 },
+      { x: -37, z: 36, model: 'city_tower_b.glb', scale: [1.06, 1.18, 1.06], rot: Math.PI / 2, w: 6.6, d: 6.0 },
+      { x: -37, z: 12, model: 'city_tower_a.glb', scale: [1.0, 1.08, 1.0], rot: Math.PI, w: 6.8, d: 6.8 },
+    ];
+
+    for (const t of interiorTowers) {
+      const { scene: tower } = await this.assets.instantiateModel(`${BASE}models/${t.model}`);
+      tower.position.set(t.x, 0, t.z);
+      tower.scale.set(...t.scale);
+      tower.rotation.y = t.rot;
+      this.world.add(tower);
+      this.addColliderBox(t.x, t.z, t.w, t.d);
+    }
+
+    // Dramatic 360-degree Outer Metropolis Skyline Ring (pure scenic vista beyond playable boundary)
+    const outerModels = ['city_tower_c.glb', 'city_tower_a.glb', 'city_tower_b.glb'];
+    const ringPositions = [];
+    for (let i = 0; i < 24; i++) {
+      const ang = (i / 24) * Math.PI * 2;
+      const dist = 62 + (i % 3) * 7.5;
+      ringPositions.push({
+        x: Math.cos(ang) * dist,
+        z: Math.sin(ang) * dist,
+        rot: -ang + Math.PI / 2,
+        model: outerModels[i % outerModels.length],
+        sy: 1.05 + ((i * 37) % 10) * 0.08,
+        sxz: 1.15 + (i % 2) * 0.2,
+      });
+    }
+
+    for (const p of ringPositions) {
+      const { scene: mega } = await this.assets.instantiateModel(`${BASE}models/${p.model}`);
+      mega.position.set(p.x, 0, p.z);
+      mega.rotation.y = p.rot;
+      mega.scale.set(p.sxz, p.sy, p.sxz);
+      this.world.add(mega);
     }
   }
 
-  placeBuildingSign(title, subtitle, color, w, h, x, y, z, rotationY, parent) {
-    const tex = this.assets.createSignTexture(title, subtitle, color);
-    const mat = new THREE.MeshBasicMaterial({ map: tex });
-    const geo = this.assets.getPlaneGeometry(w, h);
-    const sign = this.createMesh(geo, mat, x, y, z, parent);
-    sign.rotation.y = rotationY;
-  }
-
-  placeStreetSign(text, dir, color, x, z, rotationY) {
-    const g = new THREE.Group();
-    g.position.set(x, 0, z);
-    g.rotation.y = rotationY;
-    
-    // Pole
-    this.box(0.12, 2.5, 0.12, 0, 0, 0, this.assets.materials.aluminum, g);
-    
-    // Sign plane (removed DoubleSide to prevent mirrored backward text)
-    const tex = this.assets.createDirectionSignTexture(text, dir, color);
-    const mat = new THREE.MeshBasicMaterial({ map: tex });
-    const sign = this.createMesh(this.assets.getPlaneGeometry(2, 0.5), mat, 0, 2.2, 0.1, g);
-    
-    this.world.add(g);
-  }
-
-  building(x, z, w, d, h, v = 0, signData = null) {
-    const g = new THREE.Group();
-    const glowColor = [0x6ccff4, 0xffb36a, 0xb99df7][v % 3];
-    const floors = Math.max(2, Math.floor((h - 0.72) / 1.46));
-    const floorHeight = (h - 0.78) / floors;
-    
-    g.position.set(x, 0, z);
-    
-    const mats = this.assets.materials;
-    const body = this.box(w, h, d, 0, 0, 0, [mats.stucco, mats.stucco, mats.roof, mats.roof, mats.cladding, mats.cladding], g);
-    const plinth = this.box(w + 0.38, 0.44, d + 0.38, 0, 0, 0, mats.curb, g);
-    const roof = this.box(w + 0.52, 0.24, d + 0.52, 0, h, 0, mats.roof, g);
-    
-    body.castShadow = roof.castShadow = plinth.castShadow = !this.isUltra;
-
-    // Interior light
-    if (!this.isUltra) {
-      const interior = new THREE.PointLight(glowColor, 1.15, 11, 2);
-      interior.position.set(0, Math.min(h * 0.5, 4), d / 2 + 1.1);
-      g.add(interior);
-    }
-    
-    // Sign on building
-    if (signData) {
-      this.placeBuildingSign(signData.title, signData.sub, signData.color, Math.min(w * 0.8, 6), 1.5, 0, h + 1, d/2 + 0.2, 0, g);
-    }
-
-    this.world.add(g);
-    this.collide(x, z, w, d);
-  }
-
-  cyberTower(x, z, height, color, signData = null) {
-    const g = new THREE.Group();
-    const width = 3.6 + Math.random() * 1.4;
-    g.position.set(x, 0, z);
-    
-    const core = this.box(width, height, width, 0, 0, 0, this.assets.materials.glass, g);
-    const capGeo = this.assets.getCylinderGeometry(width * 0.58, width * 0.8, 1.25, 6);
-    const cap = this.createMesh(capGeo, new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 1.2 }), 0, height + 0.6, 0, g);
-    
-    core.castShadow = cap.castShadow = !this.isUltra;
-    
-    const light = new THREE.PointLight(color, 2.8, 16, 2);
-    light.position.set(0, height * 0.55, 0);
-    g.add(light);
-    
-    if (signData) {
-      this.placeBuildingSign(signData.title, signData.sub, signData.color, width * 1.5, 2, 0, height * 0.6, width/2 + 0.3, 0, g);
-    }
-    
-    this.world.add(g);
-    this.collide(x, z, width, width);
-  }
-
-  projectHub(project, type) {
-    const g = new THREE.Group();
-    g.position.copy(project.position);
-    
-    const padGeo = this.assets.getCylinderGeometry(5.2, 5.2, 0.22, 48);
-    this.createMesh(padGeo, this.assets.materials.pavement, 0, 0.11, 0, g);
-    
-    const bmat = new THREE.MeshBasicMaterial({ color: project.color, transparent: true, opacity: 0.15, side: THREE.DoubleSide, depthWrite: false });
-    const beam = this.createMesh(this.assets.getCylinderGeometry(0.26, 1.25, 16, 20, 1, true), bmat, 0, 8, 0, g);
-    
-    const orb = this.createMesh(new THREE.IcosahedronGeometry(0.54, 2), new THREE.MeshStandardMaterial({ color: project.color, emissive: project.color, emissiveIntensity: 2.6 }), 0, 15.75, 0, g);
-    
-    // Front signage
-    this.placeBuildingSign(project.short, 'Project Terminal', `#${project.color.toString(16).padStart(6, '0')}`, 4, 1, 0, 2.5, 3.5, 0, g);
-    
-    g.userData = { project, beam, orb };
-    this.hubs.push(g);
-    this.clickables.push(g);
-    this.world.add(g);
-    this.collide(project.position.x, project.position.z, 6.2, 6.2);
-  }
-
-  infoHouse(infoPlace) {
-    const g = new THREE.Group();
-    g.position.copy(infoPlace.position);
-    
-    const mats = this.assets.materials;
-    const pad = this.box(8.1, 0.18, 7.55, 0, 0, 0, mats.pavement, g);
-    const plinth = this.box(6.55, 0.44, 5.75, 0, 0.18, 0, mats.curb, g);
-    const walls = this.box(6.2, 3.72, 5.38, 0, 0.62, 0, [mats.stucco, mats.stucco, mats.roof, mats.roof, mats.cladding, mats.cladding], g);
-    
-    // Glowing Sign
-    this.placeBuildingSign('ABOUT ME', 'Antonio Fallea', '#ff48c8', 4.5, 1.2, 0, 4.5, 2.7, 0, g);
-    
-    g.userData = { place: infoPlace };
-    this.clickables.push(g);
-    this.world.add(g);
-    this.collide(infoPlace.position.x, infoPlace.position.z, 6.65, 5.9);
-  }
-
-  particleField() {
-    const amount = 780;
-    const p = new Float32Array(amount * 3);
-    const speed = new Float32Array(amount);
-    
-    for (let i = 0; i < amount; i++) {
-      p[i * 3] = (Math.random() - 0.5) * 78;
-      p[i * 3 + 1] = Math.random() * 18 + 0.3;
-      p[i * 3 + 2] = (Math.random() - 0.5) * 78;
-      speed[i] = 0.25 + Math.random() * 0.55;
-    }
-    
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(p, 3));
-    const point = new THREE.Points(geo, new THREE.PointsMaterial({ color: '#fff2c9', size: 0.065, transparent: true, opacity: 0.62, depthWrite: false }));
-    this.scene.add(point);
-    this.particles = { point, speed };
-  }
-
-  build(projects, infoPlace) {
-    const ground = this.createMesh(this.assets.getPlaneGeometry(100, 100), this.assets.materials.concrete);
-    ground.rotation.x = -Math.PI / 2;
-    ground.receiveShadow = !this.isUltra;
-
-    // Roads
-    this.road(90, 8, 0, 0);
-    this.road(8, 90, 0, 0);
-    this.road(5.7, 40, 24, -17);
-    this.road(40, 5.7, -17, 24);
-
-    // Hubs
-    this.projectHub(projects.chrono, 'chrono');
-    this.projectHub(projects.ris, 'ris');
-    this.projectHub(projects.mensa, 'mensa');
-    this.infoHouse(infoPlace);
-
-    // Buildings & Towers with Landmarks
-    this.building(-25, -25, 8, 8, 12, 1, { title: 'SKILLS CENTER', sub: 'Tech Stack', color: '#c8ef5b' });
-    this.cyberTower(25, -25, 20, '#19e7ff', { title: 'AI LAB', sub: 'Research & Models', color: '#19e7ff' });
-    this.building(25, 25, 10, 8, 14, 2, { title: 'CONTACT', sub: 'Get in touch', color: '#ff48c8' });
-    
-    // Central HQ Tower
-    this.cyberTower(8, -8, 25, '#ff48c8', { title: 'PORTFOLIO HQ', sub: 'Antonio Fallea', color: '#ff48c8' });
-
-    // Other filler buildings
-    const bParams = [[-28,-18,5.5,7,5.3,0],[-29,-5,4.5,9,3.6,1],[16,21,5.2,8,5.1,0],[28,9,5.6,5.5,7.3,1],[-11,28,8,4.4,5,1],[29,-7,4.3,6,6.1,0]];
-    bParams.forEach(a => this.building(...a));
-
-    // Street Signs at the intersection corners facing the player (rotationY = 0)
-    this.placeStreetSign('AI LAB', 'right', '#19e7ff', 4.5, 4.5, 0);
-    this.placeStreetSign('ABOUT ME', 'left', '#ff48c8', -4.5, 4.5, 0);
-    this.placeStreetSign('SKILLS', 'up', '#c8ef5b', -4.5, -4.5, 0);
-    
-    // Instances
-    for (let x = -35; x <= 35; x += 5) { this.addTree(x, -36, 0.82); this.addTree(x, 35, 0.85); }
-    for (let z = -30; z <= 30; z += 5) { this.addTree(-36, z, 0.76); this.addTree(36, z, 0.86); }
-    
-    [-29, -21, -13, 13, 21, 29].forEach(n => {
-      this.addLamp(n, -4.1); this.addLamp(n, 4.1);
-      this.addLamp(-4.1, n); this.addLamp(4.1, n);
+  async buildStreetFurniture() {
+    // Sculpted Blender Street Lamps along main avenues
+    const lampSpots = [];
+    [-38, -28, -19, 19, 28, 38].forEach((d) => {
+      lampSpots.push({ x: d, z: -5.1, rot: -Math.PI / 2 });
+      lampSpots.push({ x: d, z: 5.1, rot: Math.PI / 2 });
+      lampSpots.push({ x: -5.1, z: d, rot: 0 });
+      lampSpots.push({ x: 5.1, z: d, rot: Math.PI });
     });
 
-    this.buildInstancedMeshes();
-    this.particleField();
+    for (const l of lampSpots) {
+      const { scene: lamp } = await this.assets.instantiateModel(`${BASE}models/street_lamp.glb`);
+      lamp.position.set(l.x, 0, l.z);
+      lamp.rotation.y = l.rot;
+      this.world.add(lamp);
+    }
+
+    // Sculpted Blender Cyber-Trees in illuminated planters lining plaza corners & avenues
+    const treeSpots = [
+      { x: -8.8, z: -8.8, s: 1.12 },
+      { x: 8.8, z: -8.8, s: 1.12 },
+      { x: -8.8, z: 8.8, s: 1.12 },
+      { x: 8.8, z: 8.8, s: 1.12 },
+      { x: -23, z: -5.8, s: 0.95 },
+      { x: 23, z: -5.8, s: 0.95 },
+      { x: -23, z: 5.8, s: 0.95 },
+      { x: 23, z: 5.8, s: 0.95 },
+      { x: -5.8, z: -23, s: 0.95 },
+      { x: 5.8, z: -23, s: 0.95 },
+      { x: -5.8, z: 23, s: 0.95 },
+      { x: 5.8, z: 23, s: 0.95 },
+      { x: -41, z: -41, s: 1.18 },
+      { x: 41, z: -41, s: 1.18 },
+      { x: -41, z: 41, s: 1.18 },
+      { x: 41, z: 41, s: 1.18 },
+    ];
+
+    for (const tr of treeSpots) {
+      const { scene: tree } = await this.assets.instantiateModel(`${BASE}models/cyber_tree.glb`);
+      tree.position.set(tr.x, 0, tr.z);
+      tree.scale.setScalar(tr.s);
+      tree.rotation.y = (tr.x + tr.z) * 0.35;
+      this.world.add(tree);
+      this.addColliderCircle(tr.x, tr.z, 0.95);
+    }
+  }
+
+  async buildLivingTraffic() {
+    // 6 Sleek Blender Hover-Cars cruising smoothly on Outer Ring Boulevard (never blocking player spawn!)
+    const ringRoutes = [
+      { side: 0, progress: 0.1, dir: 1, laneOffset: 1.45, speed: 0.036 },
+      { side: 1, progress: 0.45, dir: 1, laneOffset: 1.45, speed: 0.032 },
+      { side: 2, progress: 0.72, dir: 1, laneOffset: 1.45, speed: 0.038 },
+      { side: 3, progress: 0.25, dir: 1, laneOffset: 1.45, speed: 0.034 },
+      { side: 0, progress: 0.65, dir: -1, laneOffset: -1.45, speed: 0.035 },
+      { side: 2, progress: 0.2, dir: -1, laneOffset: -1.45, speed: 0.031 },
+    ];
+
+    for (const r of ringRoutes) {
+      const { scene: car } = await this.assets.instantiateModel(`${BASE}models/hover_car.glb`);
+      car.scale.setScalar(0.88);
+      this.world.add(car);
+      this.roadCars.push({ mesh: car, ...r, t: r.side + r.progress });
+    }
+
+    // High-altitude Flying Sky Traffic soaring between the towers
+    const skyCount = this.highQuality ? 8 : 4;
+    for (let i = 0; i < skyCount; i++) {
+      const { scene: flyer } = await this.assets.instantiateModel(`${BASE}models/hover_car.glb`);
+      flyer.scale.setScalar(0.95);
+      this.world.add(flyer);
+      this.skyTraffic.push({
+        mesh: flyer,
+        radius: 26 + (i % 4) * 9.5,
+        altitude: 19 + (i % 3) * 5.2,
+        speed: (0.14 + (i % 3) * 0.045) * (i % 2 === 0 ? 1 : -1),
+        angle: (i / skyCount) * Math.PI * 2,
+      });
+    }
+
+    // 4 Autonomous Patrol Drones orbiting each district
+    const droneCenters = [
+      { x: 26, z: -20, r: 9.5, y: 7.2, s: 0.42 },
+      { x: -27, z: -23, r: 10.5, y: 7.8, s: -0.38 },
+      { x: 26, z: 18, r: 9.0, y: 6.9, s: 0.44 },
+      { x: -24, z: 22, r: 8.5, y: 7.4, s: -0.40 },
+    ];
+    for (const dc of droneCenters) {
+      const { scene: drone } = await this.assets.instantiateModel(`${BASE}models/drone_courier.glb`);
+      drone.scale.setScalar(1.05);
+      this.world.add(drone);
+      this.drones.push({ mesh: drone, ...dc, angle: Math.random() * Math.PI * 2 });
+    }
+  }
+
+  buildParticlesAndWaypoint() {
+    // Atmospheric glowing motes drifting lazily through the citadel night air
+    const amount = this.highQuality ? 750 : 320;
+    const pos = new Float32Array(amount * 3);
+    const speeds = new Float32Array(amount);
+    for (let i = 0; i < amount; i++) {
+      pos[i * 3] = (Math.random() - 0.5) * 110;
+      pos[i * 3 + 1] = Math.random() * 24 + 0.6;
+      pos[i * 3 + 2] = (Math.random() - 0.5) * 110;
+      speeds[i] = 0.22 + Math.random() * 0.42;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const points = new THREE.Points(
+      geo,
+      new THREE.PointsMaterial({
+        color: '#8eeeff',
+        size: 0.14,
+        transparent: true,
+        opacity: 0.55,
+        depthWrite: false,
+      })
+    );
+    this.scene.add(points);
+    this.particles = { points, speeds };
+
+    // Interactive destination waypoint ring
+    const wpGroup = new THREE.Group();
+    const outer = new THREE.Mesh(
+      new THREE.RingGeometry(0.62, 0.85, 32),
+      new THREE.MeshBasicMaterial({ color: '#00f0ff', side: THREE.DoubleSide, transparent: true, opacity: 0.9 })
+    );
+    outer.rotation.x = -Math.PI / 2;
+    wpGroup.add(outer);
+    wpGroup.position.y = 0.1;
+    wpGroup.visible = false;
+    this.world.add(wpGroup);
+    this.waypointMesh = wpGroup;
+  }
+
+  setWaypoint(pos) {
+    if (!this.waypointMesh) return;
+    if (!pos) {
+      this.waypointMesh.visible = false;
+      return;
+    }
+    this.waypointMesh.position.set(pos.x, 0.12, pos.z);
+    this.waypointMesh.visible = true;
+  }
+
+  markHubVisited(projectId) {
+    const hub = this.hubs.find((h) => h.userData.project?.id === projectId);
+    if (hub) {
+      hub.userData.visited = true;
+    }
+  }
+
+  setHighlightedHub(hubGroup) {
+    this.highlightedHub = hubGroup;
+  }
+
+  async build(projects, infoPlace, onProgress = null) {
+    const report = (pct) => {
+      if (onProgress) onProgress(pct);
+    };
+
+    this.buildGroundAndRoads();
+    report(12);
+
+    // Preload all unique Blender GLBs concurrently for maximum startup speed
+    const sharedUrls = [
+      'hq_monolith.glb',
+      'info_pavilion.glb',
+      'city_tower_a.glb',
+      'city_tower_b.glb',
+      'city_tower_c.glb',
+      'arch_gate.glb',
+      'street_lamp.glb',
+      'cyber_tree.glb',
+      'hover_car.glb',
+      'drone_courier.glb',
+    ].map((f) => `${BASE}models/${f}`);
+
+    const allUrls = [...sharedUrls, ...projects.map((p) => p.model)];
+    let loaded = 0;
+    await Promise.all(
+      allUrls.map((url) =>
+        this.assets.loadModel(url).then(() => {
+          loaded += 1;
+          report(12 + Math.round((loaded / allUrls.length) * 68));
+        })
+      )
+    );
+
+    await this.buildCentralMonolith();
+    await this.buildDistrictGates();
+    await Promise.all(projects.map((p, idx) => this.buildProjectPavilion(p, idx)));
+    await this.buildInfoPavilion(infoPlace);
+    report(88);
+
+    await this.buildArchitecturalSkyline();
+    await this.buildStreetFurniture();
+    await this.buildLivingTraffic();
+    this.buildParticlesAndWaypoint();
+    report(100);
   }
 
   update(delta, time) {
-    this.hubs.forEach((hub, i) => {
-      hub.userData.orb.position.y = 15.75 + Math.sin(time * 2.1 + i) * 0.3;
-      hub.userData.orb.rotation.y += delta * 1.7;
-      if (hub.userData.beam) hub.userData.beam.material.opacity = 0.13 + Math.sin(time * 1.7 + i) * 0.04;
-    });
-
-    if (this.particles) {
-      const pos = this.particles.point.geometry.attributes.position.array;
-      for (let i = 0; i < this.particles.speed.length; i++) {
-        pos[i * 3 + 1] -= this.particles.speed[i] * delta;
-        pos[i * 3] += Math.sin(time * 0.36 + i) * 0.16 * delta;
-        if (pos[i * 3 + 1] < 0.2) pos[i * 3 + 1] = 18 + Math.random() * 6;
+    // Animate every sculpted Blender Anim_* sub-node smoothly!
+    for (const item of this.animatedObjects) {
+      const k = item.kind;
+      if (k.startsWith('Anim_Float')) {
+        item.node.position.y = item.baseY + Math.sin(time * 1.9 + item.phase) * 0.24;
+        item.node.rotation.y += delta * 0.65;
+      } else if (k.startsWith('Anim_Spin')) {
+        item.node.rotation.y += delta * 0.58;
+      } else if (k.startsWith('Anim_RingA')) {
+        item.node.rotation.y += delta * 0.72;
+        item.node.rotation.z = item.baseRotZ + Math.sin(time * 0.9 + item.phase) * 0.14;
+      } else if (k.startsWith('Anim_RingB')) {
+        item.node.rotation.y -= delta * 0.55;
+        item.node.rotation.x = item.baseRotX + Math.cos(time * 0.8 + item.phase) * 0.14;
       }
-      this.particles.point.geometry.attributes.position.needsUpdate = true;
+    }
+
+    // Pulse pavilion interaction rings & wayfinding beacons
+    for (let i = 0; i < this.hubs.length; i++) {
+      const hub = this.hubs[i];
+      const isHi = hub === this.highlightedHub;
+      const pulse = 0.5 + 0.5 * Math.sin(time * 2.4 + i);
+      if (hub.userData.groundRing) {
+        const s = isHi ? 1.09 + pulse * 0.05 : 1.0 + pulse * 0.025;
+        hub.userData.groundRing.scale.setScalar(s);
+        hub.userData.groundRing.material.opacity = isHi ? 0.98 : 0.55 + pulse * 0.28;
+      }
+      if (hub.userData.beam) {
+        hub.userData.beam.material.opacity = isHi ? 0.16 : 0.055 + pulse * 0.03;
+      }
+    }
+
+    // Animate road hover-cars smoothly around the 46m Outer Ring Boulevard
+    const ringHalf = 46;
+    for (const c of this.roadCars) {
+      c.t = (c.t + delta * c.speed * c.dir + 4) % 4;
+      const side = Math.floor(c.t);
+      const u = c.t - side;
+      const span = ringHalf * 2;
+      const o = c.laneOffset;
+      let x = 0;
+      let z = 0;
+      let yaw = 0;
+
+      if (side === 0) {
+        // North edge: West -> East
+        x = -ringHalf + u * span;
+        z = -ringHalf - o;
+        yaw = c.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
+      } else if (side === 1) {
+        // East edge: North -> South
+        x = ringHalf + o;
+        z = -ringHalf + u * span;
+        yaw = c.dir > 0 ? 0 : Math.PI;
+      } else if (side === 2) {
+        // South edge: East -> West
+        x = ringHalf - u * span;
+        z = ringHalf + o;
+        yaw = c.dir > 0 ? -Math.PI / 2 : Math.PI / 2;
+      } else {
+        // West edge: South -> North
+        x = -ringHalf - o;
+        z = ringHalf - u * span;
+        yaw = c.dir > 0 ? Math.PI : 0;
+      }
+      c.mesh.position.set(x, 0.08 + Math.sin(time * 4.5 + c.t * 6) * 0.05, z);
+      c.mesh.rotation.y = yaw;
+    }
+
+    // Animate flying sky-traffic
+    for (const f of this.skyTraffic) {
+      f.angle += delta * f.speed;
+      const x = Math.cos(f.angle) * f.radius;
+      const z = Math.sin(f.angle) * f.radius;
+      const y = f.altitude + Math.sin(time * 1.4 + f.angle) * 0.7;
+      f.mesh.position.set(x, y, z);
+      const dx = -Math.sin(f.angle) * Math.sign(f.speed);
+      const dz = Math.cos(f.angle) * Math.sign(f.speed);
+      f.mesh.rotation.y = Math.atan2(dx, dz);
+    }
+
+    // Animate district patrol drones
+    for (const d of this.drones) {
+      d.angle += delta * d.s;
+      const x = d.x + Math.cos(d.angle) * d.r;
+      const z = d.z + Math.sin(d.angle) * d.r;
+      const y = d.y + Math.sin(time * 2.5 + d.angle * 2) * 0.45;
+      d.mesh.position.set(x, y, z);
+      d.mesh.rotation.y = Math.atan2(-Math.sin(d.angle) * Math.sign(d.s), Math.cos(d.angle) * Math.sign(d.s));
+    }
+
+    // Animate floating atmospheric motes
+    if (this.particles) {
+      const arr = this.particles.points.geometry.attributes.position.array;
+      const speeds = this.particles.speeds;
+      for (let i = 0; i < speeds.length; i++) {
+        arr[i * 3 + 1] += speeds[i] * delta * 0.55;
+        arr[i * 3] += Math.sin(time * 0.4 + i) * 0.14 * delta;
+        if (arr[i * 3 + 1] > 25) arr[i * 3 + 1] = 0.6;
+      }
+      this.particles.points.geometry.attributes.position.needsUpdate = true;
+    }
+
+    // Pulse destination waypoint ring
+    if (this.waypointMesh && this.waypointMesh.visible) {
+      const s = 0.88 + Math.sin(time * 5.2) * 0.16;
+      this.waypointMesh.scale.setScalar(s);
     }
   }
 }

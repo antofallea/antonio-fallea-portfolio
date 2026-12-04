@@ -5,24 +5,21 @@ import soldierAsset from '../assets/soldier.glb?url';
 import asphaltColor from '../assets/pbr/asphalt-color.jpg';
 import asphaltNormal from '../assets/pbr/asphalt-normal.jpg';
 import asphaltRoughness from '../assets/pbr/asphalt-roughness.jpg';
-import facadeColor from '../assets/pbr/facade-color.jpg';
-import facadeNormal from '../assets/pbr/facade-normal.jpg';
-import facadeRoughness from '../assets/pbr/facade-roughness.jpg';
 
 export class AssetManager {
-  constructor(renderer, isUltra) {
+  constructor(renderer, highQuality = true) {
     this.renderer = renderer;
-    this.isUltra = isUltra;
+    this.highQuality = highQuality;
     this.textureLoader = new THREE.TextureLoader();
     this.gltfLoader = new GLTFLoader();
-    
+
     this.geometries = new Map();
+    this.modelCache = new Map();
     this.materials = {};
-    
+
     this.initMaterials();
   }
 
-  // GEOMETRY CACHING
   getBoxGeometry(w, h, d) {
     const key = `box_${w}_${h}_${d}`;
     if (!this.geometries.has(key)) {
@@ -31,143 +28,120 @@ export class AssetManager {
     return this.geometries.get(key);
   }
 
-  getCylinderGeometry(rt, rb, h, rs) {
-    const key = `cyl_${rt}_${rb}_${h}_${rs}`;
+  getCylinderGeometry(rt, rb, h, rs = 16, openEnded = false) {
+    const key = `cyl_${rt}_${rb}_${h}_${rs}_${openEnded}`;
     if (!this.geometries.has(key)) {
-      this.geometries.set(key, new THREE.CylinderGeometry(rt, rb, h, rs));
+      this.geometries.set(key, new THREE.CylinderGeometry(rt, rb, h, rs, 1, openEnded));
     }
     return this.geometries.get(key);
   }
-  
+
   getPlaneGeometry(w, h) {
     const key = `plane_${w}_${h}`;
     if (!this.geometries.has(key)) {
-        this.geometries.set(key, new THREE.PlaneGeometry(w, h));
+      this.geometries.set(key, new THREE.PlaneGeometry(w, h));
     }
     return this.geometries.get(key);
   }
 
-  // TEXTURE GENERATION
-  surfaceTexture(asset, repeat, color = false) {
+  surfaceTexture(asset, repeatX, repeatY = repeatX, isColor = false) {
     const texture = this.textureLoader.load(asset);
     texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-    texture.repeat.set(repeat, repeat);
+    texture.repeat.set(repeatX, repeatY);
     texture.anisotropy = Math.min(this.renderer.capabilities.getMaxAnisotropy(), 8);
-    if (color) texture.colorSpace = THREE.SRGBColorSpace;
+    if (isColor) texture.colorSpace = THREE.SRGBColorSpace;
     return texture;
   }
 
-  groundTexture(base, variance, repeat) {
+  createArchitecturalTileTexture(baseHex, lineHex, tiles = 8, repeat = 16) {
+    const size = 512;
     const c = document.createElement('canvas');
-    c.width = c.height = 512;
-    const x = c.getContext('2d');
-    const rgb = base.match(/\w\w/g).map(v => parseInt(v, 16));
-    const img = x.createImageData(512, 512);
-    for (let i = 0; i < img.data.length; i += 4) {
-      const n = (Math.random() - 0.5) * variance;
-      img.data[i] = rgb[0] + n;
-      img.data[i + 1] = rgb[1] + n;
-      img.data[i + 2] = rgb[2] + n;
-      img.data[i + 3] = 255;
+    c.width = c.height = size;
+    const ctx = c.getContext('2d');
+
+    ctx.fillStyle = baseHex;
+    ctx.fillRect(0, 0, size, size);
+
+    // Subtle stone grain
+    const step = size / tiles;
+    for (let y = 0; y < tiles; y++) {
+      for (let x = 0; x < tiles; x++) {
+        const shade = ((x * 37 + y * 91) % 7) - 3;
+        ctx.fillStyle = shade > 0 ? `rgba(255,255,255,${shade * 0.012})` : `rgba(0,0,0,${-shade * 0.018})`;
+        ctx.fillRect(x * step, y * step, step, step);
+      }
     }
-    x.putImageData(img, 0, 0);
-    x.globalAlpha = 0.16;
-    x.strokeStyle = '#0a151a';
-    for (let i = 0; i < 45; i++) {
-      x.beginPath();
-      x.moveTo(Math.random() * 512, Math.random() * 512);
-      x.lineTo(Math.random() * 512, Math.random() * 512);
-      x.stroke();
+
+    // Crisp architectural grout lines
+    ctx.strokeStyle = lineHex;
+    ctx.lineWidth = 2;
+    for (let i = 0; i <= tiles; i++) {
+      const p = i * step;
+      ctx.beginPath();
+      ctx.moveTo(p, 0);
+      ctx.lineTo(p, size);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(0, p);
+      ctx.lineTo(size, p);
+      ctx.stroke();
     }
+
     const t = new THREE.CanvasTexture(c);
     t.colorSpace = THREE.SRGBColorSpace;
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.repeat.set(repeat, repeat);
+    t.anisotropy = Math.min(this.renderer.capabilities.getMaxAnisotropy(), 8);
     return t;
   }
 
-  facadeTexture(seed, lit = '#79efff') {
-    const c = document.createElement('canvas');
-    c.width = c.height = 512;
-    const x = c.getContext('2d');
-    const random = n => {
-      const v = Math.sin(n * 999 + seed * 73.17) * 43758.5453;
-      return v - Math.floor(v);
-    };
-    x.fillStyle = seed % 2 ? '#0b1a2c' : '#111d2b';
-    x.fillRect(0, 0, 512, 512);
-    for (let row = 0; row < 11; row++) {
-      for (let col = 0; col < 5; col++) {
-        const key = row * 5 + col;
-        const px = 14 + col * 101;
-        const py = 13 + row * 46;
-        const active = random(key) > 0.35;
-        x.fillStyle = active ? (random(key + 31) > 0.82 ? '#e8fbff' : lit) : '#07101d';
-        x.fillRect(px, py, 73, 27);
-        x.fillStyle = active ? '#ffffff18' : '#153048';
-        x.fillRect(px + 3, py + 3, 67, 3);
-        x.fillStyle = '#050b14';
-        x.fillRect(px + 34, py, 4, 27);
-      }
-    }
-    x.fillStyle = '#2e4255';
-    for (let col = 0; col < 6; col++) x.fillRect(col * 101, 0, 7, 512);
-    for (let row = 0; row < 12; row++) x.fillRect(0, row * 46, 512, 5);
-    const t = new THREE.CanvasTexture(c);
-    t.colorSpace = THREE.SRGBColorSpace;
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    return t;
-  }
-
-  createTextLabel(text, color = '#0a2033') {
-    const c = document.createElement('canvas');
-    c.width = 900;
-    c.height = 160;
-    const x = c.getContext('2d');
-    x.font = '600 48px "DM Mono", monospace';
-    x.textAlign = 'center';
-    x.textBaseline = 'middle';
-    x.lineJoin = 'round';
-    x.lineWidth = 18;
-    x.strokeStyle = color;
-    x.strokeText(text, 450, 80);
-    x.fillStyle = '#f5f1e6';
-    x.fillText(text, 450, 80);
-    const t = new THREE.CanvasTexture(c);
-    t.colorSpace = THREE.SRGBColorSpace;
-    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthTest: false }));
-    s.scale.set(7.4, 1.32, 1);
-    return s;
-  }
-
-  createSignTexture(title, subtitle, color, bgColor = '#050d1b') {
+  createHoloSignTexture(title, subtitle, accentHex, indexText = '') {
     const c = document.createElement('canvas');
     c.width = 1024;
-    c.height = 256;
-    const x = c.getContext('2d');
-    
-    // Background
-    x.fillStyle = bgColor;
-    x.fillRect(0, 0, 1024, 256);
-    
-    // Border
-    x.strokeStyle = color;
-    x.lineWidth = 8;
-    x.strokeRect(4, 4, 1016, 248);
+    c.height = 280;
+    const ctx = c.getContext('2d');
 
-    // Title
-    x.font = '700 84px "Space Grotesk", sans-serif';
-    x.textAlign = 'center';
-    x.textBaseline = 'middle';
-    x.fillStyle = color;
-    x.fillText(title, 512, 100);
-    
-    // Subtitle
-    if (subtitle) {
-      x.font = '500 36px "DM Mono", monospace';
-      x.fillStyle = '#cbd6e2';
-      x.fillText(subtitle, 512, 180);
+    ctx.clearRect(0, 0, 1024, 280);
+
+    // Frosted dark cyber-glass panel
+    const grad = ctx.createLinearGradient(0, 0, 1024, 280);
+    grad.addColorStop(0, 'rgba(6, 15, 30, 0.90)');
+    grad.addColorStop(1, 'rgba(11, 24, 46, 0.84)');
+    ctx.fillStyle = grad;
+    this.roundRect(ctx, 16, 16, 992, 248, 22);
+    ctx.fill();
+
+    // Accent glowing border
+    ctx.strokeStyle = accentHex;
+    ctx.lineWidth = 6;
+    this.roundRect(ctx, 16, 16, 992, 248, 22);
+    ctx.stroke();
+
+    // Top accent energy bar
+    ctx.fillStyle = accentHex;
+    ctx.fillRect(52, 16, 220, 8);
+
+    // Index badge
+    if (indexText) {
+      ctx.font = '700 42px "DM Mono", monospace';
+      ctx.fillStyle = accentHex;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(indexText, 56, 106);
     }
+
+    // Main title
+    ctx.font = '700 66px "Space Grotesk", sans-serif';
+    ctx.fillStyle = '#f4faff';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(title, 520, 114);
+
+    // Subtitle
+    ctx.font = '500 32px "DM Mono", monospace';
+    ctx.fillStyle = accentHex;
+    ctx.fillText(subtitle.toUpperCase(), 520, 198);
 
     const t = new THREE.CanvasTexture(c);
     t.colorSpace = THREE.SRGBColorSpace;
@@ -175,77 +149,161 @@ export class AssetManager {
     return t;
   }
 
-  createDirectionSignTexture(text, dir = 'left', color = '#19e7ff') {
+  createGateBannerTexture(title, subtitle, accentHex) {
     const c = document.createElement('canvas');
-    c.width = 512;
-    c.height = 128;
-    const x = c.getContext('2d');
-    
-    x.fillStyle = '#0a151a';
-    x.fillRect(0, 0, 512, 128);
-    x.strokeStyle = color;
-    x.lineWidth = 6;
-    x.strokeRect(3, 3, 506, 122);
-    
-    x.font = '600 42px "DM Mono", monospace';
-    x.fillStyle = color;
-    x.textAlign = dir === 'left' ? 'left' : 'right';
-    x.textBaseline = 'middle';
-    
-    if (dir === 'left') {
-      x.fillText(`← ${text}`, 30, 64);
-    } else if (dir === 'right') {
-      x.fillText(`${text} →`, 482, 64);
-    } else {
-      x.textAlign = 'center';
-      x.fillText(`↑ ${text}`, 256, 64);
-    }
+    c.width = 1024;
+    c.height = 192;
+    const ctx = c.getContext('2d');
+
+    ctx.fillStyle = 'rgba(5, 12, 26, 0.94)';
+    this.roundRect(ctx, 8, 8, 1008, 176, 14);
+    ctx.fill();
+
+    ctx.strokeStyle = accentHex;
+    ctx.lineWidth = 6;
+    this.roundRect(ctx, 8, 8, 1008, 176, 14);
+    ctx.stroke();
+
+    ctx.font = '700 62px "Space Grotesk", sans-serif';
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(title, 512, 74);
+
+    ctx.font = '500 28px "DM Mono", monospace';
+    ctx.fillStyle = accentHex;
+    ctx.fillText(subtitle, 512, 138);
 
     const t = new THREE.CanvasTexture(c);
     t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = Math.min(this.renderer.capabilities.getMaxAnisotropy(), 8);
     return t;
   }
 
+  roundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+  }
+
   initMaterials() {
-    const BaseMat = this.isUltra ? THREE.MeshLambertMaterial : THREE.MeshStandardMaterial;
-    const BasicMat = this.isUltra ? THREE.MeshBasicMaterial : THREE.MeshStandardMaterial;
+    const tileGround = this.createArchitecturalTileTexture('#0c1729', '#162945', 8, 22);
+    const tilePlaza = this.createArchitecturalTileTexture('#122238', '#223e61', 6, 8);
 
     this.materials = {
-      concrete: new BaseMat({ color: '#173652', roughness: 0.78, map: this.groundTexture('102943', 27, 11) }),
-      pavement: new BaseMat({ color: '#123756', roughness: 0.56, map: this.groundTexture('0d2745', 15, 8) }),
-      asphalt: new BaseMat({ 
-        color: '#142337', 
-        map: this.surfaceTexture(asphaltColor, 11, true),
-        normalMap: this.isUltra ? null : this.surfaceTexture(asphaltNormal, 11),
-        roughnessMap: this.isUltra ? null : this.surfaceTexture(asphaltRoughness, 11)
+      ground: new THREE.MeshStandardMaterial({
+        color: '#b8d4ee',
+        map: tileGround,
+        roughness: 0.72,
+        metalness: 0.14,
       }),
-      paint: new THREE.MeshBasicMaterial({ color: '#dce9ec' }),
-      navy: new BaseMat({ color: '#051121', roughness: 0.48 }),
-      glass: new THREE.MeshPhysicalMaterial({ color: '#14b9e6', roughness: 0.08, metalness: 0.55, transmission: this.isUltra ? 0 : 0.04 }),
-      foliage: new BaseMat({ color: '#0b4958', roughness: 0.8 }),
-      trunk: new BaseMat({ color: '#16283c', roughness: 0.7 }),
-      orange: new BaseMat({ color: '#ff43b4', emissive: '#ff0a91', emissiveIntensity: 1.1 }),
-      lime: new BaseMat({ color: '#2bf1ff', emissive: '#00d9ff', emissiveIntensity: 1.35 }),
-      light: new THREE.MeshBasicMaterial({ color: '#c7fbff' }),
-      curb: new BaseMat({ color: '#9aa5aa', roughness: 0.86 }),
-      stucco: new BaseMat({ color: '#697785', roughness: 0.86 }),
-      roof: new BaseMat({ color: '#202b36', roughness: 0.7 }),
-      aluminum: new BaseMat({ color: '#70808c', roughness: 0.33 }),
-      window: new BasicMat({ color: '#132c40', emissive: '#0a1b28', emissiveIntensity: 0.32 }),
-      warmWindow: new BasicMat({ color: '#c8a773', emissive: '#c47f43', emissiveIntensity: 0.82 }),
-      door: new BaseMat({ color: '#163143', roughness: 0.48 }),
-      planter: new BaseMat({ color: '#4d5660', roughness: 0.72 }),
-      cladding: new BaseMat({
-        color: '#b2ccdb', roughness: 0.82,
-        map: this.surfaceTexture(facadeColor, 2, true),
-        normalMap: this.isUltra ? null : this.surfaceTexture(facadeNormal, 2),
-        roughnessMap: this.isUltra ? null : this.surfaceTexture(facadeRoughness, 2)
-      })
+      plaza: new THREE.MeshStandardMaterial({
+        color: '#c9e0f5',
+        map: tilePlaza,
+        roughness: 0.45,
+        metalness: 0.28,
+      }),
+      sidewalk: new THREE.MeshStandardMaterial({
+        color: '#1b2d45',
+        roughness: 0.62,
+        metalness: 0.20,
+      }),
+      curb: new THREE.MeshStandardMaterial({
+        color: '#4f647d',
+        roughness: 0.48,
+        metalness: 0.45,
+      }),
+      asphalt: new THREE.MeshStandardMaterial({
+        color: '#223247',
+        roughness: 0.64,
+        metalness: 0.15,
+        map: this.surfaceTexture(asphaltColor, 14, 14, true),
+        normalMap: this.highQuality ? this.surfaceTexture(asphaltNormal, 14, 14) : null,
+        roughnessMap: this.highQuality ? this.surfaceTexture(asphaltRoughness, 14, 14) : null,
+        normalScale: new THREE.Vector2(0.35, 0.35),
+      }),
+      lanePaint: new THREE.MeshStandardMaterial({
+        color: '#d9f6ff',
+        emissive: '#38bdf8',
+        emissiveIntensity: 0.45,
+        roughness: 0.4,
+      }),
+      neonCyan: new THREE.MeshStandardMaterial({
+        color: '#00f0ff',
+        emissive: '#00f0ff',
+        emissiveIntensity: 2.2,
+        roughness: 0.2,
+      }),
+      neonPink: new THREE.MeshStandardMaterial({
+        color: '#ff2e97',
+        emissive: '#ff2e97',
+        emissiveIntensity: 2.2,
+        roughness: 0.2,
+      }),
+      neonGold: new THREE.MeshStandardMaterial({
+        color: '#ffb84d',
+        emissive: '#ffb84d',
+        emissiveIntensity: 2.0,
+        roughness: 0.2,
+      }),
     };
+  }
 
-    if (!this.isUltra) {
-      this.materials.asphalt.normalScale = new THREE.Vector2(0.32, 0.32);
+  loadModel(url) {
+    if (!this.modelCache.has(url)) {
+      const promise = new Promise((resolve, reject) => {
+        this.gltfLoader.load(
+          url,
+          (gltf) => {
+            gltf.scene.traverse((node) => {
+              if (node.isMesh) {
+                node.castShadow = this.highQuality;
+                node.receiveShadow = this.highQuality;
+                if (node.material) {
+                  node.material.envMapIntensity = 1.15;
+                }
+              }
+            });
+            resolve(gltf);
+          },
+          undefined,
+          (err) => reject(err)
+        );
+      });
+      this.modelCache.set(url, promise);
     }
+    return this.modelCache.get(url);
+  }
+
+  async instantiateModel(url) {
+    const gltf = await this.loadModel(url);
+    const clone = gltf.scene.clone(true);
+    const animNodes = [];
+    clone.traverse((node) => {
+      if (node.isMesh) {
+        node.castShadow = this.highQuality;
+        node.receiveShadow = this.highQuality;
+      }
+      if (node.name && node.name.startsWith('Anim_')) {
+        animNodes.push({
+          node,
+          baseY: node.position.y,
+          baseRotX: node.rotation.x,
+          baseRotY: node.rotation.y,
+          baseRotZ: node.rotation.z,
+          kind: node.name,
+        });
+      }
+    });
+    return { scene: clone, animNodes };
   }
 
   loadSoldier(callback) {
