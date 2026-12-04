@@ -1,210 +1,599 @@
+import * as THREE from 'three';
+import { UI_COPY } from '../data/portfolioData.js';
+
 export class UIManager {
-  constructor(player, projects, infoPlace, districts) {
+  constructor({ player, city, camera, audio, projects, infoPlace, districts, highQuality, onToggleQuality }) {
     this.player = player;
+    this.city = city;
+    this.camera = camera;
+    this.audio = audio;
     this.projects = projects;
     this.infoPlace = infoPlace;
     this.districts = districts;
-    
+    this.highQuality = highQuality;
+    this.onToggleQuality = onToggleQuality;
+
+    this.lang = localStorage.getItem('portfolioLang') || 'en';
     this.visited = new Set();
-    
+    this.activeFilter = 'all';
+    this.activeDialogProject = null;
+    this.nearbyPlace = null;
+    this.currentDistrict = null;
+    this.toastTimer = null;
+    this.districtTimer = null;
+
+    this.raycaster = new THREE.Raycaster();
+    this.pointerNdc = new THREE.Vector2();
+
+    // DOM references
+    this.canvas = document.querySelector('#world');
     this.zoneName = document.querySelector('#zoneName');
+    this.zoneDot = document.querySelector('#zoneDot');
     this.missionText = document.querySelector('#missionText');
     this.interactionPrompt = document.querySelector('#interactionPrompt');
     this.nearbyName = document.querySelector('#nearbyName');
     this.toast = document.querySelector('#toast');
     this.miniPlayer = document.querySelector('#miniPlayer');
+    this.minimapPins = document.querySelector('#minimapPins');
     this.visitedCount = document.querySelector('#visitedCount');
-    
+    this.totalCount = document.querySelector('#totalCount');
+    this.topCount = document.querySelector('#topCount');
+
     this.introScreen = document.querySelector('#introScreen');
+    this.introLoader = document.querySelector('#introLoader');
+    this.loaderPct = document.querySelector('#loaderPct');
+    this.loaderFill = document.querySelector('#loaderFill');
+    this.enterWorldBtn = document.querySelector('#enterWorld');
+    this.introDirBtn = document.querySelector('#introOpenDirectory');
+
     this.projectDialog = document.querySelector('#projectDialog');
+    this.directoryDialog = document.querySelector('#directoryDialog');
     this.infoDialog = document.querySelector('#infoDialog');
-    
-    // Create District UI dynamically
+    this.directoryGrid = document.querySelector('#directoryGrid');
+    this.profileDomains = document.querySelector('#profileDomains');
+    this.langToggle = document.querySelector('#langToggle');
+    this.qualityToggle = document.querySelector('#qualityToggle');
+
+    // Dynamic District Banner
     this.districtUI = document.createElement('div');
     this.districtUI.className = 'district-announcement';
     this.districtUI.innerHTML = `<h2 class="d-title"></h2><p class="d-sub"></p>`;
     document.body.appendChild(this.districtUI);
-    
-    this.nearbyProject = null;
-    this.currentDistrict = null;
-    
+
+    if (this.totalCount) this.totalCount.textContent = String(this.projects.length);
+
+    this.buildMinimapPins();
     this.setupListeners();
+    this.applyLanguage();
+  }
+
+  t() {
+    return UI_COPY[this.lang] || UI_COPY.en;
+  }
+
+  setLoadingProgress(pct) {
+    if (this.loaderPct) this.loaderPct.textContent = `${pct}%`;
+    if (this.loaderFill) this.loaderFill.style.width = `${pct}%`;
+    if (pct >= 100) {
+      if (this.introLoader) this.introLoader.classList.add('done');
+      if (this.enterWorldBtn) this.enterWorldBtn.disabled = false;
+      if (this.introDirBtn) this.introDirBtn.disabled = false;
+    }
+  }
+
+  enterWorld() {
+    if (!this.introScreen.classList.contains('hidden')) {
+      this.introScreen.classList.add('hidden');
+      this.player.setIntroPhase(false);
+      this.showToast(this.t().welcomeToast);
+    }
+  }
+
+  buildMinimapPins() {
+    if (!this.minimapPins) return;
+    this.minimapPins.innerHTML = '';
+
+    const toPct = (val) => `${50 + (val / 50) * 44}%`;
+
+    const allPlaces = [...this.projects, this.infoPlace];
+    allPlaces.forEach((place) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `mini-pin ${place.id === 'info' ? 'info-pin' : ''}`;
+      btn.dataset.placeId = place.id;
+      btn.style.left = toPct(place.position.x);
+      btn.style.top = toPct(place.position.z);
+      btn.style.background = place.colorHex;
+      btn.title = `${place.index ? `${place.index} · ` : ''}${place.short}`;
+      btn.setAttribute('aria-label', `Warp to ${place.short}`);
+
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.warpToPlace(place, false);
+      });
+      this.minimapPins.appendChild(btn);
+    });
+  }
+
+  applyLanguage() {
+    const copy = this.t();
+    document.documentElement.lang = this.lang;
+    if (this.langToggle) this.langToggle.textContent = this.lang.toUpperCase();
+    if (this.qualityToggle) {
+      this.qualityToggle.textContent = this.highQuality ? copy.qualityHigh : copy.qualityPerf;
+    }
+
+    document.querySelectorAll('[data-i18n]').forEach((el) => {
+      const key = el.dataset.i18n;
+      if (typeof copy[key] === 'string') {
+        el.textContent = copy[key];
+      }
+    });
+
+    // Update Profile Domains Grid
+    if (this.profileDomains) {
+      this.profileDomains.innerHTML = copy.profileDomains
+        .map(
+          (d) => `
+          <div class="domain-tile">
+            <strong>${d.title}</strong>
+            <span>${d.detail}</span>
+          </div>`
+        )
+        .join('');
+    }
+
+    // Refresh mission & zone text immediately on language change (even while standing near a pavilion)
+    if (this.nearbyPlace && this.missionText) {
+      this.missionText.textContent = `${copy.promptAction}: ${this.nearbyPlace.short}`;
+    } else if (this.missionText) {
+      this.missionText.textContent =
+        this.visited.size >= this.projects.length ? copy.allExploredMission : copy.defaultMission;
+      if (this.zoneName) {
+        const activeDistrict = this.districts.find((d) => d.id === this.currentDistrict);
+        this.zoneName.textContent = activeDistrict
+          ? activeDistrict.name[this.lang]
+          : this.player.group.position.length() < 14
+            ? copy.baseCamp
+            : copy.openWorld;
+      }
+    }
+
+    // Re-render directory & active modal if open
+    this.renderDirectoryCards();
+    if (this.projectDialog.open && this.activeDialogProject) {
+      this.populateProjectDialog(this.activeDialogProject);
+    }
+  }
+
+  renderDirectoryCards() {
+    if (!this.directoryGrid) return;
+    const copy = this.t();
+    const list =
+      this.activeFilter === 'all'
+        ? this.projects
+        : this.projects.filter((p) => p.category === this.activeFilter);
+
+    this.directoryGrid.innerHTML = list
+      .map((p) => {
+        const isVisited = this.visited.has(p.id);
+        return `
+          <article class="dir-card" style="--card-accent: ${p.colorHex}">
+            <div class="dir-card-thumb">
+              <img src="${p.render}" alt="${p.title[this.lang]}" loading="lazy" />
+              <div class="dir-card-badges">
+                <span class="dir-idx">${p.index} · ${p.primaryLang}</span>
+                ${isVisited ? `<span class="dir-explored">${copy.exploredBadge}</span>` : ''}
+              </div>
+            </div>
+            <div class="dir-card-body">
+              <div class="dir-card-meta">${p.type[this.lang]}</div>
+              <h3>${p.title[this.lang]}</h3>
+              <p>${p.tagline[this.lang]}</p>
+              <div class="dir-card-actions">
+                <button type="button" class="dir-btn primary" data-action="inspect" data-id="${p.id}">
+                  ${copy.inspectCard}
+                </button>
+                <button type="button" class="dir-btn" data-action="warp" data-id="${p.id}">
+                  ${copy.warpCard}
+                </button>
+              </div>
+            </div>
+          </article>
+        `;
+      })
+      .join('');
   }
 
   setupListeners() {
-    document.querySelector('#enterWorld').addEventListener('click', () => {
-      this.introScreen.classList.add('hidden');
-      this.player.setIntroPhase(false);
-      this.showToast('Welcome to Antonio’s world');
+    this.enterWorldBtn?.addEventListener('click', () => {
+      this.audio.playClick();
+      this.enterWorld();
     });
 
-    document.querySelector('#openInfo').addEventListener('click', () => this.infoDialog.showModal());
-    document.querySelector('.close-dialog').addEventListener('click', () => this.projectDialog.close());
-    document.querySelector('.close-info').addEventListener('click', () => this.infoDialog.close());
-    
-    document.querySelector('#exploreTouch').addEventListener('click', () => this.explore());
-    window.addEventListener('keydown', e => {
-      if (e.code === 'KeyE') this.explore();
+    this.introDirBtn?.addEventListener('click', () => {
+      this.audio.playClick();
+      this.enterWorld();
+      this.openDirectory();
     });
 
-    // Dialog backdrop clicks
-    this.projectDialog.addEventListener('click', e => { if (e.target.tagName === 'DIALOG') e.currentTarget.close() });
-    this.infoDialog.addEventListener('click', e => { if (e.target.tagName === 'DIALOG') e.currentTarget.close() });
+    document.querySelector('#returnBase')?.addEventListener('click', (e) => {
+      e.preventDefault();
+      this.audio.playWarp();
+      this.enterWorld();
+      this.player.resetToBase();
+      this.showToast(this.t().baseCamp);
+    });
 
-    // Touch controls
-    document.querySelectorAll('[data-dir]').forEach(b => {
-      const d = b.dataset.dir;
-      const start = e => { e.preventDefault(); this.player.touch.add(d); };
-      const end = () => this.player.touch.delete(d);
+    document.querySelector('#openDirectory')?.addEventListener('click', () => {
+      this.audio.playClick();
+      this.openDirectory();
+    });
+
+    document.querySelector('#openInfo')?.addEventListener('click', () => {
+      this.audio.playClick();
+      this.infoDialog.showModal();
+    });
+
+    this.langToggle?.addEventListener('click', () => {
+      this.lang = this.lang === 'en' ? 'it' : 'en';
+      localStorage.setItem('portfolioLang', this.lang);
+      this.audio.playClick();
+      this.applyLanguage();
+    });
+
+    this.qualityToggle?.addEventListener('click', () => {
+      if (this.onToggleQuality) this.onToggleQuality();
+    });
+
+    // Modal close buttons & backdrop clicks
+    document.querySelector('#closeProjectDialog')?.addEventListener('click', () => this.projectDialog.close());
+    document.querySelector('#closeDirectoryDialog')?.addEventListener('click', () => this.directoryDialog.close());
+    document.querySelector('#closeInfoDialog')?.addEventListener('click', () => this.infoDialog.close());
+
+    [this.projectDialog, this.directoryDialog, this.infoDialog].forEach((dlg) => {
+      dlg?.addEventListener('click', (e) => {
+        if (e.target === dlg) dlg.close();
+      });
+    });
+
+    // Warp button inside Project Modal
+    document.querySelector('#dialogWarp')?.addEventListener('click', () => {
+      if (!this.activeDialogProject) return;
+      const target = this.activeDialogProject;
+      this.projectDialog.close();
+      this.warpToPlace(target, false);
+    });
+
+    // Directory filter pills & card buttons (event delegation)
+    document.querySelector('#directoryFilters')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('.filter-pill');
+      if (!btn) return;
+      this.activeFilter = btn.dataset.filter;
+      document.querySelectorAll('.filter-pill').forEach((b) => b.classList.toggle('active', b === btn));
+      this.audio.playClick();
+      this.renderDirectoryCards();
+    });
+
+    this.directoryGrid?.addEventListener('click', (e) => {
+      const btn = e.target.closest('.dir-btn');
+      if (!btn) return;
+      const proj = this.projects.find((p) => p.id === btn.dataset.id);
+      if (!proj) return;
+      this.directoryDialog.close();
+      if (btn.dataset.action === 'inspect') {
+        this.openProject(proj);
+      } else {
+        this.warpToPlace(proj, false);
+      }
+    });
+
+    // Explore hotkeys & touch button
+    document.querySelector('#exploreTouch')?.addEventListener('click', () => this.exploreNearby());
+    window.addEventListener('keydown', (e) => {
+      if (this.player.cameraIntroPhase) {
+        if (e.code === 'Enter' && !this.enterWorldBtn.disabled) this.enterWorld();
+        return;
+      }
+      if (e.code === 'KeyE') {
+        this.exploreNearby();
+      } else if (e.code === 'KeyM' || e.code === 'Tab') {
+        e.preventDefault();
+        if (this.directoryDialog.open) this.directoryDialog.close();
+        else this.openDirectory();
+      }
+    });
+
+    // Touch D-Pad
+    document.querySelectorAll('[data-dir]').forEach((b) => {
+      const dir = b.dataset.dir;
+      const start = (e) => {
+        e.preventDefault();
+        this.player.touch.add(dir);
+      };
+      const end = () => this.player.touch.delete(dir);
       b.addEventListener('pointerdown', start);
       b.addEventListener('pointerup', end);
       b.addEventListener('pointerleave', end);
       b.addEventListener('pointercancel', end);
     });
 
-    // Pointer events for camera rotation (orbit)
-    let pointerX = null;
+    // Canvas Drag-Orbit + Raycast Hover & Click-to-Inspect/Travel
     let dragging = false;
-    let dragDistance = 0;
-    
-    document.querySelector('#world').addEventListener('pointerdown', e => {
-      if (this.player.cameraIntroPhase) return;
+    let lastX = 0;
+    let lastY = 0;
+    let totalDrag = 0;
+
+    this.canvas.addEventListener('pointerdown', (e) => {
+      if (this.player.cameraIntroPhase || e.button !== 0) return;
       dragging = true;
-      pointerX = e.clientX;
-      dragDistance = 0;
+      lastX = e.clientX;
+      lastY = e.clientY;
+      totalDrag = 0;
+      this.canvas.classList.add('dragging');
     });
-    
-    document.querySelector('#world').addEventListener('pointermove', e => {
-      if (this.player.cameraIntroPhase || (!dragging && e.pointerType !== 'mouse')) return;
-      if (pointerX === null) { pointerX = e.clientX; return; }
-      
-      const d = e.clientX - pointerX;
-      const sensitivity = e.pointerType === 'mouse' ? 0.0034 : 0.006;
-      pointerX = e.clientX;
-      
-      if (d) {
-        this.player.cameraYaw -= d * sensitivity;
-        if (dragging) dragDistance += Math.abs(d);
+
+    this.canvas.addEventListener('pointermove', (e) => {
+      if (this.player.cameraIntroPhase) return;
+
+      if (dragging) {
+        const dx = e.clientX - lastX;
+        const dy = e.clientY - lastY;
+        lastX = e.clientX;
+        lastY = e.clientY;
+        totalDrag += Math.hypot(dx, dy);
+
+        const sens = e.pointerType === 'mouse' ? 0.0052 : 0.0075;
+        this.player.cameraYaw -= dx * sens;
+        this.player.cameraPitch = THREE.MathUtils.clamp(
+          this.player.cameraPitch + dy * 0.0038,
+          0.16,
+          0.74
+        );
+        return;
+      }
+
+      // Hover raycast highlight on 3D pavilions
+      if (e.pointerType === 'mouse') {
+        const hit = this.pickClickable(e.clientX, e.clientY);
+        this.canvas.classList.toggle('hovering-hub', Boolean(hit));
+        this.city.setHighlightedHub(hit ? hit.object.userData.hubGroup : null);
       }
     });
-    
-    window.addEventListener('pointerup', e => {
-      if (!dragging || this.player.cameraIntroPhase) return;
+
+    window.addEventListener('pointerup', (e) => {
+      if (!dragging) return;
       dragging = false;
+      this.canvas.classList.remove('dragging');
+
+      // Treat clean tap/click (< 7px drag) as 3D pavilion interaction
+      if (!this.player.cameraIntroPhase && totalDrag < 7) {
+        const hit = this.pickClickable(e.clientX, e.clientY);
+        if (hit && hit.object.userData.targetPlace) {
+          this.handlePavilionClick(hit.object.userData.targetPlace);
+        }
+      }
     });
   }
 
+  pickClickable(clientX, clientY) {
+    const rect = this.canvas.getBoundingClientRect();
+    this.pointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    this.pointerNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+    this.raycaster.setFromCamera(this.pointerNdc, this.camera);
+    const hits = this.raycaster.intersectObjects(this.city.clickables, false);
+    return hits.length > 0 ? hits[0] : null;
+  }
+
+  handlePavilionClick(place) {
+    const dist = this.player.group.position.distanceTo(place.position);
+    if (dist < 10.5) {
+      if (place.id === 'info') {
+        this.audio.playClick();
+        this.infoDialog.showModal();
+      } else {
+        this.openProject(place);
+      }
+      return;
+    }
+
+    // Walk smoothly toward a scenic spot right in front of the clicked pavilion, then open it!
+    const toPlayer = this.player.group.position.clone().sub(place.position);
+    toPlayer.y = 0;
+    if (toPlayer.lengthSq() < 0.01) toPlayer.set(0, 0, 1);
+    toPlayer.normalize();
+    const stopPoint = place.position.clone().addScaledVector(toPlayer, 5.8);
+
+    this.audio.playClick();
+    this.showToast(`→ ${place.short}`);
+    this.player.travelTo(stopPoint, () => {
+      if (place.id === 'info') this.infoDialog.showModal();
+      else this.openProject(place);
+    });
+  }
+
+  warpToPlace(place, openAfter = false) {
+    this.enterWorld();
+    this.audio.playWarp();
+    this.player.warpTo(place);
+    this.showToast(this.t().warpedToast(place.short));
+    if (openAfter) {
+      if (place.id === 'info') this.infoDialog.showModal();
+      else this.openProject(place);
+    }
+  }
+
+  openDirectory() {
+    this.renderDirectoryCards();
+    if (!this.directoryDialog.open) {
+      this.directoryDialog.showModal();
+    }
+  }
+
   showToast(text) {
+    if (!this.toast) return;
     this.toast.textContent = text;
     this.toast.classList.add('visible');
-    setTimeout(() => this.toast.classList.remove('visible'), 2400);
+    if (this.toastTimer) clearTimeout(this.toastTimer);
+    this.toastTimer = setTimeout(() => this.toast.classList.remove('visible'), 2500);
   }
-  
+
   announceDistrict(district) {
-    this.districtUI.querySelector('.d-title').textContent = district.name;
-    this.districtUI.querySelector('.d-sub').textContent = district.subtitle;
-    
+    const titleEl = this.districtUI.querySelector('.d-title');
+    const subEl = this.districtUI.querySelector('.d-sub');
+    titleEl.textContent = district.name[this.lang];
+    titleEl.style.color = district.color;
+    subEl.textContent = district.subtitle[this.lang];
+
     this.districtUI.classList.add('show');
-    
     if (this.districtTimer) clearTimeout(this.districtTimer);
     this.districtTimer = setTimeout(() => {
       this.districtUI.classList.remove('show');
-    }, 4000);
+    }, 3400);
   }
 
   markVisited(project) {
     if (this.visited.has(project.id)) return;
     this.visited.add(project.id);
-    
+    this.city.markHubVisited(project.id);
+    this.audio.playDiscover();
+
     if (this.visitedCount) {
-        this.visitedCount.textContent = this.visited.size;
-        this.visitedCount.classList.add('pop');
-        setTimeout(() => this.visitedCount.classList.remove('pop'), 300);
+      this.visitedCount.textContent = String(this.visited.size);
+      this.visitedCount.classList.add('pop');
+      setTimeout(() => this.visitedCount.classList.remove('pop'), 350);
     }
-    
-    this.showToast(`${project.title} discovered`);
+    if (this.topCount) {
+      this.topCount.textContent = `${this.visited.size}/${this.projects.length}`;
+    }
+
+    const pin = this.minimapPins?.querySelector(`[data-place-id="${project.id}"]`);
+    if (pin) pin.classList.add('visited');
+
+    this.showToast(this.t().discoveredToast(project.title[this.lang]));
+  }
+
+  populateProjectDialog(project) {
+    const lang = this.lang;
+    const renderImg = document.querySelector('#dialogRender');
+    renderImg.src = project.render;
+    renderImg.alt = `${project.title[lang]} 3D Blender monument`;
+
+    const idxPill = document.querySelector('#dialogIndex');
+    idxPill.textContent = project.index;
+    idxPill.style.background = project.colorHex;
+    idxPill.style.borderColor = project.colorHex;
+
+    document.querySelector('#dialogLang').textContent = project.primaryLang;
+    document.querySelector('#dialogYear').textContent = project.year;
+    document.querySelector('#dialogType').textContent = project.type[lang];
+    document.querySelector('#dialogType').style.color = project.colorHex;
+    document.querySelector('#dialogTitle').textContent = project.title[lang];
+    document.querySelector('#dialogTagline').textContent = project.tagline[lang];
+    document.querySelector('#dialogDescription').textContent = project.description[lang];
+    document.querySelector('#dialogHighlights').innerHTML = project.highlights[lang]
+      .map((item) => `<li>${item}</li>`)
+      .join('');
+    document.querySelector('#dialogTags').innerHTML = project.tags
+      .map((tag) => `<span>${tag}</span>`)
+      .join('');
+    document.querySelector('#dialogLink').href = project.link;
   }
 
   openProject(project) {
+    this.activeDialogProject = project;
     this.markVisited(project);
-    document.querySelector('#dialogIndex').textContent = project.index;
-    document.querySelector('#dialogType').textContent = project.type;
-    document.querySelector('#dialogTitle').textContent = project.title;
-    document.querySelector('#dialogDescription').textContent = project.description;
-    document.querySelector('#dialogTags').innerHTML = project.tags.map(tag => `<span>${tag}</span>`).join('');
-    document.querySelector('#dialogLink').href = project.link;
-    this.projectDialog.showModal();
-  }
-
-  explore() {
-    if (!this.nearbyProject) return;
-    if (this.nearbyProject.id === 'info') {
-      this.infoDialog.showModal();
-    } else if (!this.projectDialog.open) {
-      this.openProject(this.nearbyProject);
+    this.populateProjectDialog(project);
+    if (!this.projectDialog.open) {
+      this.projectDialog.showModal();
     }
   }
 
-  getNearest() {
-    let result = null;
-    let d = Infinity;
-    const places = [...Object.values(this.projects), this.infoPlace];
-    
+  exploreNearby() {
+    if (!this.nearbyPlace) return;
+    if (this.nearbyPlace.id === 'info') {
+      if (!this.infoDialog.open) {
+        this.audio.playClick();
+        this.infoDialog.showModal();
+      }
+    } else if (!this.projectDialog.open) {
+      this.openProject(this.nearbyPlace);
+    }
+  }
+
+  getNearestPlace() {
+    let closest = null;
+    let bestDist = Infinity;
+    const places = [...this.projects, this.infoPlace];
     for (const p of places) {
-      const n = this.player.group.position.distanceTo(p.position);
-      if (n < d) {
-        result = p;
-        d = n;
+      const dist = this.player.group.position.distanceTo(p.position);
+      if (dist < bestDist) {
+        bestDist = dist;
+        closest = p;
       }
     }
-    return d < 6.4 ? result : null;
+    return bestDist < 8.2 ? closest : null;
   }
-  
+
   checkDistricts() {
     const pos = this.player.group.position;
     let found = null;
-    
     for (const d of this.districts) {
-      const dist = Math.sqrt(Math.pow(pos.x - d.x, 2) + Math.pow(pos.z - d.z, 2));
+      const dist = Math.hypot(pos.x - d.x, pos.z - d.z);
       if (dist < d.radius) {
         found = d;
         break;
       }
     }
-    
     if (found && found.id !== this.currentDistrict) {
       this.currentDistrict = found.id;
       this.announceDistrict(found);
     } else if (!found && this.currentDistrict) {
-      this.currentDistrict = null; // Left all known districts
+      this.currentDistrict = null;
     }
+    return found;
   }
 
   update() {
+    // Update live player radar marker even during intro orbit
+    if (this.miniPlayer) {
+      const px = 50 + (this.player.group.position.x / 50) * 44;
+      const pz = 50 + (this.player.group.position.z / 50) * 44;
+      this.miniPlayer.style.left = `${THREE.MathUtils.clamp(px, 4, 96)}%`;
+      this.miniPlayer.style.top = `${THREE.MathUtils.clamp(pz, 4, 96)}%`;
+      const deg = 180 - (this.player.group.rotation.y * 180) / Math.PI;
+      this.miniPlayer.style.transform = `translate(-50%, -50%) rotate(${deg}deg)`;
+    }
+
     if (this.player.cameraIntroPhase) return;
 
-    this.checkDistricts();
-    const p = this.getNearest();
-    
-    if (p !== this.nearbyProject) {
-      this.nearbyProject = p;
-      this.interactionPrompt.classList.toggle('show', !!p);
-      
-      if (p) {
-        this.nearbyName.textContent = p.short;
-        this.zoneName.textContent = p.short;
-        this.missionText.textContent = `Explore ${p.short}`;
+    const district = this.checkDistricts();
+    const nearby = this.getNearestPlace();
+    const copy = this.t();
+
+    if (nearby !== this.nearbyPlace) {
+      this.nearbyPlace = nearby;
+      this.interactionPrompt.classList.toggle('show', Boolean(nearby));
+
+      if (nearby) {
+        this.nearbyName.textContent = nearby.short;
+        this.zoneName.textContent = nearby.short;
+        this.zoneDot.style.background = nearby.colorHex;
+        this.zoneDot.style.boxShadow = `0 0 10px ${nearby.colorHex}`;
+        this.missionText.textContent = `${copy.promptAction}: ${nearby.short}`;
       } else {
-        const isBase = this.player.group.position.length() < 9;
-        this.zoneName.textContent = isBase ? 'BASE CAMP' : 'OPEN WORLD';
-        this.missionText.textContent = 'Explore the city';
+        const label = district
+          ? district.name[this.lang]
+          : this.player.group.position.length() < 14
+            ? copy.baseCamp
+            : copy.openWorld;
+        const dotColor = district ? district.color : '#00f0ff';
+        this.zoneName.textContent = label;
+        this.zoneDot.style.background = dotColor;
+        this.zoneDot.style.boxShadow = `0 0 10px ${dotColor}`;
+        this.missionText.textContent =
+          this.visited.size >= this.projects.length ? copy.allExploredMission : copy.defaultMission;
       }
-    }
-    
-    // Update minimap dot
-    if (this.miniPlayer) {
-      this.miniPlayer.style.left = `${50 + this.player.group.position.x * 1.12}%`;
-      this.miniPlayer.style.top = `${50 + this.player.group.position.z * 1.12}%`;
     }
   }
 }

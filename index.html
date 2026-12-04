@@ -3,50 +3,261 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="Antonio Fallea's interactive portfolio world — computer science student focused on software development and AI." />
-    <title>Antonio Fallea — World</title>
+    <meta
+      name="description"
+      content="Antonio Fallea — Interactive 3D Digital Citadel Portfolio crafted with Blender 4.5 & Three.js. Explore all 9 public GitHub repositories across AI, Systems, Verilog CPU, Databases, and Full-Stack Web."
+    />
+    <meta property="og:title" content="Antonio Fallea — Interactive 3D Engineering Portfolio" />
+    <meta
+      property="og:description"
+      content="Explore 9 public software engineering repositories inside a custom Blender 4.5 & Three.js 3D cyber-architectural metropolis."
+    />
+    <meta property="og:image" content="./renders/render_hero_citadel.png" />
+    <title>Antonio Fallea — Digital Citadel 3D Portfolio</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Space+Grotesk:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
   </head>
   <body>
     <main id="app">
-      <canvas id="world" aria-label="Antonio Fallea's explorable 3D portfolio world"></canvas>
+      <canvas id="world" aria-label="Antonio Fallea's explorable 3D portfolio metropolis"></canvas>
+
+      <!-- Top Architectural HUD -->
       <header class="hud top-hud">
-        <a class="wordmark" href="#" aria-label="Return to base">AF<span>_</span></a>
-        <div class="zone-readout"><span class="tiny">LOCATION</span><strong id="zoneName">BASE CAMP</strong></div>
-        <div class="top-actions"><button class="info-button" id="openInfo">INFO</button><button class="audio-button" id="audioToggle" aria-pressed="false"><i></i> SOUND <span>OFF</span></button><a class="github-link" href="https://github.com/antofallea" target="_blank" rel="noreferrer">GITHUB <span>↗</span></a></div>
+        <div class="brand-cluster">
+          <a class="wordmark" id="returnBase" href="#base" aria-label="Return to Central Citadel">
+            AF<span>_</span>
+          </a>
+          <span class="brand-divider"></span>
+          <span class="brand-sub" data-i18n="subtitle">COMPUTER SCIENCE · SOFTWARE ENGINEERING · AI SYSTEMS</span>
+        </div>
+
+        <div class="zone-readout">
+          <span class="tiny" data-i18n="locationLabel">LOCATION</span>
+          <div class="zone-pill">
+            <i class="zone-dot" id="zoneDot"></i>
+            <strong id="zoneName">CENTRAL CITADEL</strong>
+          </div>
+        </div>
+
+        <div class="top-actions">
+          <button class="hud-btn accent-btn" id="openDirectory">
+            <span data-i18n="projectsBtn">PROJECTS</span>
+            <em class="pill-count" id="topCount">0/9</em>
+          </button>
+          <button class="hud-btn" id="openInfo" data-i18n="infoBtn">PROFILE</button>
+          <button class="hud-btn compact-btn" id="langToggle" aria-label="Switch language">EN</button>
+          <button class="hud-btn compact-btn" id="qualityToggle" title="Toggle Graphics Quality">HIGH</button>
+          <button class="hud-btn audio-button" id="audioToggle" aria-pressed="false">
+            <i></i>
+            <span class="audio-label" data-i18n="soundLabel">AUDIO</span>
+            <b class="audio-state">OFF</b>
+          </button>
+          <a
+            class="github-link"
+            href="https://github.com/antofallea"
+            target="_blank"
+            rel="noreferrer"
+            aria-label="Open Antonio Fallea GitHub profile"
+          >
+            GITHUB <span>↗</span>
+          </a>
+        </div>
       </header>
-      <aside class="hud side-hud" aria-label="Map status">
-        <div class="mission"><span class="tiny">CURRENT MISSION</span><strong id="missionText">Explore the map</strong></div>
+
+      <!-- Bottom-Left Radar & Mission HUD -->
+      <aside class="hud side-hud" aria-label="Citadel Radar and Status">
+        <div class="mission-card">
+          <span class="tiny" data-i18n="missionLabel">CURRENT OBJECTIVE</span>
+          <strong id="missionText">Explore the 4 districts or warp from the radar</strong>
+        </div>
+
         <div class="map-card">
-          <div class="minimap"><span class="mini-road r1"></span><span class="mini-road r2"></span><i class="mini-hq"></i><i class="mini-ai1"></i><i class="mini-ai2"></i><i class="mini-skills"></i><i class="mini-info" title="Info House"></i><b id="miniPlayer"></b></div>
-          <div class="map-card-footer"><span>PROJECTS FOUND</span><strong><b id="visitedCount">0</b> / 2</strong></div>
+          <div class="minimap" id="minimap" role="region" aria-label="Interactive city radar">
+            <span class="mini-ring"></span>
+            <span class="mini-road horiz"></span>
+            <span class="mini-road vert"></span>
+            <span class="mini-hq-dot" title="Central Citadel HQ"></span>
+            <div id="minimapPins"></div>
+            <b id="miniPlayer" aria-hidden="true"></b>
+          </div>
+          <div class="map-card-hint" data-i18n="clickMinimapHint">Click any beacon to warp</div>
+          <div class="map-card-footer">
+            <span data-i18n="foundLabel">PAVILIONS EXPLORED</span>
+            <strong><b id="visitedCount">0</b> / <span id="totalCount">9</span></strong>
+          </div>
         </div>
       </aside>
-      <div class="hud controls-hud"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> MOVE</span><span><kbd>E</kbd> EXPLORE</span><span>MOVE MOUSE TO LOOK</span></div>
-      <div class="interaction-prompt" id="interactionPrompt"><span class="prompt-key">E</span><span>EXPLORE <b id="nearbyName"></b></span></div>
-      <div class="touch-controls" aria-label="Touch controls"><div class="move-pad"><button data-dir="up">▲</button><button data-dir="left">◀</button><button data-dir="down">▼</button><button data-dir="right">▶</button></div><button class="explore-touch" id="exploreTouch">E</button></div>
-      <section class="intro-screen" id="introScreen" aria-hidden="true">
-        <div class="intro-noise"></div>
-        <p class="eyebrow">ANTONIO FALLEA / PORTFOLIO WORLD</p>
-        <h1>Enter the<br /><em>world.</em></h1>
-        <p>An explorable virtual city.<br />Every building holds a project.</p>
-        <button id="enterWorld">ENTER <span>↗</span></button>
-        <small>WASD / ARROW KEYS TO MOVE</small>
+
+      <!-- Bottom-Center Controls Legend -->
+      <div class="hud controls-hud" aria-label="Controls guide">
+        <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> <em data-i18n="controlsMove">MOVE</em></span>
+        <span><kbd>SHIFT</kbd> <em data-i18n="controlsSprint">SPRINT</em></span>
+        <span><kbd>E</kbd> <em data-i18n="controlsExplore">INSPECT</em></span>
+        <span data-i18n="controlsOrbit">DRAG ORBIT</span>
+        <span data-i18n="controlsClick">CLICK PAVILION</span>
+      </div>
+
+      <!-- Nearby Interaction Prompt -->
+      <div class="interaction-prompt" id="interactionPrompt" role="status" aria-live="polite">
+        <span class="prompt-key">E</span>
+        <span class="prompt-text">
+          <em data-i18n="promptAction">INSPECT</em> <b id="nearbyName"></b>
+        </span>
+      </div>
+
+      <!-- Mobile Touch Controls -->
+      <div class="touch-controls" aria-label="Touch movement controls">
+        <div class="move-pad">
+          <button data-dir="up" aria-label="Move forward">▲</button>
+          <button data-dir="left" aria-label="Move left">◀</button>
+          <button data-dir="down" aria-label="Move backward">▼</button>
+          <button data-dir="right" aria-label="Move right">▶</button>
+        </div>
+        <button class="explore-touch" id="exploreTouch" aria-label="Inspect nearby pavilion">E</button>
+      </div>
+
+      <!-- Cinematic Intro Landing Overlay -->
+      <section class="intro-screen" id="introScreen">
+        <div class="intro-backdrop">
+          <img src="./renders/render_hero_citadel.png" alt="" class="intro-hero-img" />
+          <div class="intro-vignette"></div>
+        </div>
+        <div class="intro-content">
+          <p class="eyebrow" data-i18n="introEyebrow">ANTONIO FALLEA // DIGITAL CITADEL</p>
+          <h1>
+            <span data-i18n="introTitleA">Enter the</span><br />
+            <em data-i18n="introTitleEm">Metropolis.</em>
+          </h1>
+          <p class="intro-lead" data-i18n="introLead">
+            An interactive 3D architectural world crafted in Blender & Three.js. Every pavilion showcases a public engineering repository from GitHub.
+          </p>
+
+          <div class="intro-loader" id="introLoader">
+            <div class="loader-meta">
+              <span data-i18n="loadingAssets">SCULPTING CITADEL ASSETS</span>
+              <b id="loaderPct">0%</b>
+            </div>
+            <div class="loader-track"><i id="loaderFill"></i></div>
+          </div>
+
+          <div class="intro-actions" id="introActions">
+            <button id="enterWorld" class="primary-cta" disabled>
+              <span data-i18n="introCta">ENTER WORLD</span> <em>↗</em>
+            </button>
+            <button id="introOpenDirectory" class="secondary-cta" disabled>
+              <span data-i18n="introDirectory">BROWSE ALL 9 PROJECTS</span>
+            </button>
+          </div>
+
+          <small data-i18n="introHint">WASD MOVE · SHIFT SPRINT · DRAG ORBIT · CLICK PAVILION · E INSPECT</small>
+        </div>
       </section>
-      <dialog class="project-dialog" id="projectDialog">
-        <button class="close-dialog" aria-label="Close project">×</button>
-        <div class="dialog-index" id="dialogIndex">01</div><p class="eyebrow" id="dialogType"></p><h2 id="dialogTitle"></h2><p class="dialog-description" id="dialogDescription"></p><div class="dialog-tags" id="dialogTags"></div><a id="dialogLink" class="repo-button" target="_blank" rel="noreferrer">VIEW REPOSITORY <span>↗</span></a>
+
+      <!-- Project Deep-Dive Showcase Modal -->
+      <dialog class="showcase-dialog project-dialog" id="projectDialog">
+        <button class="close-dialog" id="closeProjectDialog" aria-label="Close project details">×</button>
+        <div class="dialog-media">
+          <img id="dialogRender" src="" alt="" />
+          <div class="dialog-media-overlay"></div>
+          <div class="dialog-media-badges">
+            <span class="dialog-idx-pill" id="dialogIndex">01</span>
+            <span class="dialog-lang-pill" id="dialogLang">Python</span>
+            <span class="dialog-year-pill" id="dialogYear">2026</span>
+          </div>
+        </div>
+        <div class="dialog-body">
+          <p class="eyebrow" id="dialogType"></p>
+          <h2 id="dialogTitle"></h2>
+          <p class="dialog-tagline" id="dialogTagline"></p>
+          <p class="dialog-description" id="dialogDescription"></p>
+
+          <div class="dialog-section">
+            <h3 data-i18n="keyHighlights">ENGINEERING HIGHLIGHTS</h3>
+            <ul class="dialog-highlights" id="dialogHighlights"></ul>
+          </div>
+
+          <div class="dialog-section">
+            <h3 data-i18n="techStack">ARCHITECTURE & STACK</h3>
+            <div class="dialog-tags" id="dialogTags"></div>
+          </div>
+
+          <div class="dialog-footer">
+            <a id="dialogLink" class="repo-button" target="_blank" rel="noreferrer">
+              <span data-i18n="viewRepo">VIEW PUBLIC REPOSITORY</span> <em>↗</em>
+            </a>
+            <button id="dialogWarp" class="warp-button" type="button">
+              <span data-i18n="warpBtn">WARP TO PAVILION</span>
+            </button>
+          </div>
+        </div>
       </dialog>
-      <dialog class="info-dialog" id="infoDialog">
-        <button class="close-info" aria-label="Close information">×</button>
-        <p class="eyebrow">PLAYER PROFILE / 2005</p><h2>Antonio<br /><em>Fallea</em></h2>
-        <p>Computer science student passionate about software development and artificial intelligence. I enjoy building systems that connect data, research, and meaningful interfaces.</p>
-        <div class="info-stats"><span>ROLE <b>COMPUTER SCIENCE STUDENT</b></span><span>BASE <b>ITALY</b></span></div>
-        <a class="repo-button" href="https://github.com/antofallea" target="_blank" rel="noreferrer">OPEN GITHUB <span>↗</span></a>
+
+      <!-- Full Public Repository Archive Directory Modal -->
+      <dialog class="showcase-dialog directory-dialog" id="directoryDialog">
+        <button class="close-dialog" id="closeDirectoryDialog" aria-label="Close project archive">×</button>
+        <div class="directory-header">
+          <div>
+            <p class="eyebrow" data-i18n="directoryEyebrow">GITHUB PUBLIC ARCHIVE // @ANTOFALLEA</p>
+            <h2 data-i18n="directoryTitle">All Public Projects</h2>
+            <p class="directory-sub" data-i18n="directorySub">
+              9 open-source repositories across AI research, systems engineering, databases, and full-stack web.
+            </p>
+          </div>
+          <div class="directory-filters" id="directoryFilters">
+            <button class="filter-pill active" data-filter="all" data-i18n="filterAll">ALL (9)</button>
+            <button class="filter-pill" data-filter="ai" data-i18n="filterAi">AI & RESEARCH</button>
+            <button class="filter-pill" data-filter="systems" data-i18n="filterSystems">SYSTEMS & DATA</button>
+            <button class="filter-pill" data-filter="web" data-i18n="filterWeb">FULL-STACK WEB</button>
+            <button class="filter-pill" data-filter="automation" data-i18n="filterAutomation">AUTOMATION & 3D</button>
+          </div>
+        </div>
+        <div class="directory-grid" id="directoryGrid"></div>
       </dialog>
-      <div class="toast" id="toast">New location discovered</div>
+
+      <!-- Executive Engineer Profile Modal -->
+      <dialog class="showcase-dialog info-dialog" id="infoDialog">
+        <button class="close-dialog" id="closeInfoDialog" aria-label="Close profile">×</button>
+        <div class="info-inner">
+          <p class="eyebrow" data-i18n="profileEyebrow">ENGINEER DOSSIER // TURIN, ITALY</p>
+          <h2>Antonio <em>Fallea</em></h2>
+          <p class="info-bio" data-i18n="profileBio">
+            Computer Science student and software developer passionate about combining deep systems fundamentals with modern AI and interactive engineering.
+          </p>
+
+          <div class="info-stats">
+            <div>
+              <span data-i18n="profileRoleLabel">FOCUS</span>
+              <b data-i18n="profileRoleVal">CS STUDENT · SOFTWARE & AI ENGINEER</b>
+            </div>
+            <div>
+              <span data-i18n="profileBaseLabel">LOCATION</span>
+              <b data-i18n="profileBaseVal">TURIN, ITALY</b>
+            </div>
+            <div>
+              <span data-i18n="profileReposLabel">PUBLIC SHOWCASE</span>
+              <b data-i18n="profileReposVal">9 OPEN-SOURCE REPOSITORIES</b>
+            </div>
+          </div>
+
+          <h3 class="domains-heading" data-i18n="profileDomainsTitle">CORE ENGINEERING DOMAINS</h3>
+          <div class="domains-grid" id="profileDomains"></div>
+
+          <div class="dialog-footer">
+            <a class="repo-button" href="https://github.com/antofallea" target="_blank" rel="noreferrer">
+              <span data-i18n="openGithub">GITHUB PROFILE</span> <em>↗</em>
+            </a>
+            <a class="warp-button link-as-btn" href="https://github.com/antofallea/antofallea" target="_blank" rel="noreferrer">
+              <span data-i18n="openReadmeRepo">PROFILE README REPO</span> <em>↗</em>
+            </a>
+          </div>
+        </div>
+      </dialog>
+
+      <div class="toast" id="toast" role="status" aria-live="polite"></div>
     </main>
     <script type="module" src="./src/main.js"></script>
   </body>
