@@ -46,7 +46,7 @@ const ui = new UIManager({
 
 // Start real-time loop right away so the sky & plaza animate smoothly while GLBs stream in
 engine.addUpdateCallback((delta, time) => {
-  environment.update(delta);
+  environment.update(delta, time);
   player.update(delta);
   city.update(delta, time);
   ui.update();

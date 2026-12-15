@@ -12,14 +12,14 @@ export class Engine {
     this.clock = new THREE.Clock();
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color('#030711');
-    this.scene.fog = new THREE.FogExp2('#040915', 0.0088);
+    this.scene.background = new THREE.Color('#040917');
+    this.scene.fog = new THREE.FogExp2('#050b1c', 0.0074);
 
     this.camera = new THREE.PerspectiveCamera(
       52,
       window.innerWidth / window.innerHeight,
       0.15,
-      260
+      280
     );
 
     this.renderer = new THREE.WebGLRenderer({
@@ -38,24 +38,24 @@ export class Engine {
   }
 
   setupRenderer() {
-    const maxDpr = this.highQuality ? 1.75 : 1.15;
+    const maxDpr = this.highQuality ? 2.0 : 1.2;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.shadowMap.enabled = this.highQuality;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 0.96;
+    this.renderer.toneMappingExposure = 1.08;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
   }
 
   setupEnvironmentMap() {
-    // Real PMREM studio reflection environment so Blender metallic/glass PBR materials gleam
+    // Rich PMREM studio reflection environment so metallic & glass PBR materials gleam
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     const roomEnv = new RoomEnvironment();
-    this.envRT = pmrem.fromScene(roomEnv, 0.04);
+    this.envRT = pmrem.fromScene(roomEnv, 0.035);
     this.scene.environment = this.envRT.texture;
     if ('environmentIntensity' in this.scene) {
-      this.scene.environmentIntensity = this.highQuality ? 0.45 : 0.38;
+      this.scene.environmentIntensity = this.highQuality ? 0.68 : 0.48;
     }
     roomEnv.dispose();
     pmrem.dispose();
@@ -70,9 +70,9 @@ export class Engine {
 
     this.bloomPass = new UnrealBloomPass(
       new THREE.Vector2(window.innerWidth, window.innerHeight),
-      0.17,
-      0.40,
-      1.05
+      0.32,
+      0.52,
+      0.82
     );
     this.composer.addPass(this.bloomPass);
     this.composer.addPass(new OutputPass());
