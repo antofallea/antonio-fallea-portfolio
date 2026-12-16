@@ -102,6 +102,23 @@ export class CityBuilder {
     addRoad(6.2, 98, -46, 0, true);
     addRoad(6.2, 98, 46, 0, true);
 
+    // Sleek glowing neon curb energy rails along the cardinal Grand Avenues
+    const addAvenueNeonRail = (horiz, offset) => {
+      const mat = horiz ? this.assets.materials.neonCyan : this.assets.materials.neonPink;
+      const segLen = 31;
+      if (horiz) {
+        this.box(segLen, 0.04, 0.08, -28.5, 0.145, offset, mat);
+        this.box(segLen, 0.04, 0.08, 28.5, 0.145, offset, mat);
+      } else {
+        this.box(0.08, 0.04, segLen, offset, 0.145, -28.5, mat);
+        this.box(0.08, 0.04, segLen, offset, 0.145, 28.5, mat);
+      }
+    };
+    addAvenueNeonRail(true, 4.02);
+    addAvenueNeonRail(true, -4.02);
+    addAvenueNeonRail(false, 4.02);
+    addAvenueNeonRail(false, -4.02);
+
     // Central Roundabout Architectural Plaza
     const plazaDisc = this.createMesh(
       this.assets.getCylinderGeometry(11.6, 11.9, 0.14, 48),
@@ -114,7 +131,7 @@ export class CityBuilder {
 
     // Glowing inlaid circuit rings around Central Plaza
     const ringOuter = new THREE.Mesh(
-      new THREE.RingGeometry(11.15, 11.42, 64),
+      new THREE.RingGeometry(11.15, 11.45, 64),
       new THREE.MeshBasicMaterial({ color: '#00f0ff', side: THREE.DoubleSide })
     );
     ringOuter.rotation.x = -Math.PI / 2;
@@ -122,12 +139,30 @@ export class CityBuilder {
     this.world.add(ringOuter);
 
     const ringInner = new THREE.Mesh(
-      new THREE.RingGeometry(6.35, 6.52, 48),
+      new THREE.RingGeometry(6.35, 6.55, 48),
       new THREE.MeshBasicMaterial({ color: '#ffb84d', side: THREE.DoubleSide })
     );
     ringInner.rotation.x = -Math.PI / 2;
     ringInner.position.y = 0.125;
     this.world.add(ringInner);
+
+    // Subtle elevated holographic orbital ring spinning around Central Citadel HQ
+    const holoPlazaRing = new THREE.Mesh(
+      new THREE.TorusGeometry(9.2, 0.045, 12, 72),
+      new THREE.MeshBasicMaterial({ color: '#38bdf8', transparent: true, opacity: 0.45 })
+    );
+    holoPlazaRing.rotation.x = Math.PI / 2;
+    holoPlazaRing.position.y = 0.55;
+    this.world.add(holoPlazaRing);
+    this.animatedObjects.push({
+      node: holoPlazaRing,
+      baseY: 0.55,
+      baseRotX: Math.PI / 2,
+      baseRotY: 0,
+      baseRotZ: 0,
+      kind: 'Anim_Spin',
+      phase: 0.5,
+    });
   }
 
   registerAnimNodes(animNodes, phaseOffset = 0) {
@@ -162,9 +197,9 @@ export class CityBuilder {
   async buildDistrictGates() {
     const gateSpecs = [
       { x: 0, z: -15.5, rotY: 0, title: 'NORTH QUARTERS', sub: 'AI RESEARCH · SYSTEMS & SILICON', color: '#00f0ff' },
-      { x: 0, z: 15.5, rotY: Math.PI, title: 'SOUTH QUARTERS', sub: 'FULL-STACK WEB · ELO ARENA', color: '#10f5a8' },
-      { x: 15.5, z: 0, rotY: -Math.PI / 2, title: 'EAST CORRIDOR', sub: 'AI LAB · FULL-STACK DISTRICT', color: '#ff2e97' },
-      { x: -15.5, z: 0, rotY: Math.PI / 2, title: 'WEST CORRIDOR', sub: 'SYSTEMS · CPU · DATABASES · ARENA', color: '#ffb84d' },
+      { x: 0, z: 15.5, rotY: Math.PI, title: 'SOUTH QUARTERS', sub: 'CLOUD · SECURITY · FULL-STACK · ARENA', color: '#10f5a8' },
+      { x: 15.5, z: 0, rotY: -Math.PI / 2, title: 'EAST CORRIDOR', sub: 'AI LAB · VAULTCLOUD · FULL-STACK', color: '#ff2e97' },
+      { x: -15.5, z: 0, rotY: Math.PI / 2, title: 'WEST CORRIDOR', sub: 'SYSTEMS · CYBERDECK OS · ARENA', color: '#ffb84d' },
     ];
 
     for (const g of gateSpecs) {
@@ -189,6 +224,195 @@ export class CityBuilder {
     }
   }
 
+  buildProceduralMonument(kind) {
+    const root = new THREE.Group();
+    const animNodes = [];
+
+    const obsidianMat = new THREE.MeshStandardMaterial({
+      color: '#101828',
+      roughness: 0.28,
+      metalness: 0.82,
+    });
+    const titaniumMat = new THREE.MeshStandardMaterial({
+      color: '#26344a',
+      roughness: 0.34,
+      metalness: 0.88,
+    });
+
+    const registerAnim = (node, name) => {
+      node.name = name;
+      animNodes.push({
+        node,
+        baseY: node.position.y,
+        baseRotX: node.rotation.x,
+        baseRotY: node.rotation.y,
+        baseRotZ: node.rotation.z,
+        kind: name,
+      });
+    };
+
+    if (kind === 'vaultcloud') {
+      // VaultCloud: Hexagonal Obsidian Pedestal + Sapphire Crystal Core + WireGuard Rings + Floating Disk Platters
+      const neonBlue = new THREE.MeshStandardMaterial({
+        color: '#38bdf8',
+        emissive: '#38bdf8',
+        emissiveIntensity: 2.8,
+        roughness: 0.15,
+      });
+      const crystalMat = new THREE.MeshStandardMaterial({
+        color: '#60a5fa',
+        emissive: '#1d4ed8',
+        emissiveIntensity: 1.6,
+        roughness: 0.08,
+        metalness: 0.25,
+        transparent: true,
+        opacity: 0.88,
+      });
+
+      // Stepped hexagonal base
+      const base1 = new THREE.Mesh(new THREE.CylinderGeometry(3.35, 3.7, 0.42, 6), obsidianMat);
+      base1.position.y = 0.21;
+      root.add(base1);
+      const base2 = new THREE.Mesh(new THREE.CylinderGeometry(2.55, 2.85, 0.38, 6), titaniumMat);
+      base2.position.y = 0.6;
+      root.add(base2);
+      const neonBaseRing = new THREE.Mesh(new THREE.TorusGeometry(2.95, 0.06, 10, 6), neonBlue);
+      neonBaseRing.rotation.x = Math.PI / 2;
+      neonBaseRing.position.y = 0.44;
+      root.add(neonBaseRing);
+
+      // 4 armored security pylons around pedestal
+      for (let i = 0; i < 4; i++) {
+        const ang = (i / 4) * Math.PI * 2 + Math.PI / 4;
+        const pylon = new THREE.Mesh(new THREE.BoxGeometry(0.36, 2.7, 0.52), obsidianMat);
+        pylon.position.set(Math.cos(ang) * 2.35, 1.85, Math.sin(ang) * 2.35);
+        pylon.rotation.y = -ang;
+        root.add(pylon);
+
+        const strip = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.1, 0.08), neonBlue);
+        strip.position.set(Math.cos(ang) * 2.14, 1.9, Math.sin(ang) * 2.14);
+        root.add(strip);
+      }
+
+      // Floating glowing sapphire cloud crystal core
+      const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(1.18, 0), crystalMat);
+      crystal.scale.set(0.85, 1.45, 0.85);
+      crystal.position.y = 3.85;
+      root.add(crystal);
+      registerAnim(crystal, 'Anim_Float_Cloud');
+
+      // Dual interlocking WireGuard security rings
+      const ringA = new THREE.Mesh(new THREE.TorusGeometry(1.95, 0.085, 14, 48), neonBlue);
+      ringA.position.y = 3.85;
+      ringA.rotation.set(0.65, 0.2, 0.45);
+      root.add(ringA);
+      registerAnim(ringA, 'Anim_RingA_WG');
+
+      const ringB = new THREE.Mesh(new THREE.TorusGeometry(1.62, 0.065, 14, 48), titaniumMat);
+      ringB.position.y = 3.85;
+      ringB.rotation.set(-0.7, 0.4, -0.5);
+      root.add(ringB);
+      registerAnim(ringB, 'Anim_RingB_WG');
+
+      // Orbiting multi-disk storage platter stack
+      const diskOrbit = new THREE.Group();
+      diskOrbit.position.y = 4.65;
+      for (let d = 0; d < 3; d++) {
+        const angle = (d / 3) * Math.PI * 2;
+        const platter = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.56, 0.14, 24), titaniumMat);
+        platter.position.set(Math.cos(angle) * 2.15, (d - 1) * 0.45, Math.sin(angle) * 2.15);
+        const rim = new THREE.Mesh(new THREE.TorusGeometry(0.56, 0.03, 8, 24), neonBlue);
+        rim.rotation.x = Math.PI / 2;
+        platter.add(rim);
+        diskOrbit.add(platter);
+      }
+      root.add(diskOrbit);
+      registerAnim(diskOrbit, 'Anim_Spin_Disks');
+    } else {
+      // CyberDeck Pentest OS: Octagonal Tactical Pedestal + Matrix Green Core Cube + Virtualization Rings
+      const neonGreen = new THREE.MeshStandardMaterial({
+        color: '#00ff41',
+        emissive: '#00ff41',
+        emissiveIntensity: 2.9,
+        roughness: 0.14,
+      });
+      const neonTeal = new THREE.MeshStandardMaterial({
+        color: '#00f5d4',
+        emissive: '#00f5d4',
+        emissiveIntensity: 2.4,
+        roughness: 0.15,
+      });
+      const coreCubeMat = new THREE.MeshStandardMaterial({
+        color: '#071a12',
+        emissive: '#00c835',
+        emissiveIntensity: 0.75,
+        roughness: 0.12,
+        metalness: 0.85,
+      });
+
+      const base1 = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.75, 0.42, 8), obsidianMat);
+      base1.position.y = 0.21;
+      root.add(base1);
+      const base2 = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 2.85, 0.36, 8), titaniumMat);
+      base2.position.y = 0.58;
+      root.add(base2);
+      const baseRing = new THREE.Mesh(new THREE.TorusGeometry(2.95, 0.06, 10, 8), neonGreen);
+      baseRing.rotation.x = Math.PI / 2;
+      baseRing.position.y = 0.45;
+      root.add(baseRing);
+
+      // 4 angled tactical monolithic spires
+      for (let i = 0; i < 4; i++) {
+        const ang = (i / 4) * Math.PI * 2;
+        const spire = new THREE.Mesh(new THREE.BoxGeometry(0.4, 3.4, 0.56), obsidianMat);
+        spire.position.set(Math.cos(ang) * 2.55, 2.2, Math.sin(ang) * 2.55);
+        spire.rotation.y = -ang;
+        root.add(spire);
+
+        const blade = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.8, 0.08), neonGreen);
+        blade.position.set(Math.cos(ang) * 2.3, 2.3, Math.sin(ang) * 2.3);
+        root.add(blade);
+      }
+
+      // Floating tilted KVM/CyberDeck matrix cube + neon edge cage
+      const coreGroup = new THREE.Group();
+      coreGroup.position.y = 3.9;
+      coreGroup.rotation.set(0.55, 0.45, 0.35);
+      const cube = new THREE.Mesh(new THREE.BoxGeometry(1.45, 1.45, 1.45), coreCubeMat);
+      coreGroup.add(cube);
+      const wire = new THREE.LineSegments(
+        new THREE.EdgesGeometry(new THREE.BoxGeometry(1.56, 1.56, 1.56)),
+        new THREE.LineBasicMaterial({ color: '#00ff41' })
+      );
+      coreGroup.add(wire);
+      root.add(coreGroup);
+      registerAnim(coreGroup, 'Anim_Float_Deck');
+
+      // Armored concentric virtualization ring + holographic teal radar ring
+      const armorRing = new THREE.Mesh(new THREE.TorusGeometry(2.1, 0.14, 12, 36), titaniumMat);
+      armorRing.position.y = 3.9;
+      armorRing.rotation.set(0.85, 0.25, 0.2);
+      const armorGlow = new THREE.Mesh(new THREE.TorusGeometry(2.1, 0.045, 8, 36), neonGreen);
+      armorRing.add(armorGlow);
+      root.add(armorRing);
+      registerAnim(armorRing, 'Anim_RingA_KVM');
+
+      const radarRing = new THREE.Mesh(new THREE.TorusGeometry(1.65, 0.04, 10, 48), neonTeal);
+      radarRing.position.y = 3.9;
+      radarRing.rotation.set(-0.6, 0.3, -0.4);
+      root.add(radarRing);
+      registerAnim(radarRing, 'Anim_RingB_Radar');
+    }
+
+    root.traverse((node) => {
+      if (node.isMesh) {
+        node.castShadow = this.highQuality;
+        node.receiveShadow = this.highQuality;
+      }
+    });
+    return { scene: root, animNodes };
+  }
+
   async buildProjectPavilion(project, idx) {
     const group = new THREE.Group();
     group.position.copy(project.position);
@@ -199,7 +423,9 @@ export class CityBuilder {
     modelWrap.rotation.y = angleToCenter;
     group.add(modelWrap);
 
-    const { scene: model, animNodes } = await this.assets.instantiateModel(project.model);
+    const { scene: model, animNodes } = project.procedural
+      ? this.buildProceduralMonument(project.procedural)
+      : await this.assets.instantiateModel(project.model);
     modelWrap.add(model);
     this.registerAnimNodes(animNodes, idx * 1.15);
 
@@ -467,25 +693,52 @@ export class CityBuilder {
   }
 
   buildParticlesAndWaypoint() {
-    // Atmospheric glowing motes drifting lazily through the citadel night air
-    const amount = this.highQuality ? 750 : 320;
+    // Multi-color luminous atmospheric cyber-motes drifting through the citadel night air
+    const amount = this.highQuality ? 1050 : 380;
     const pos = new Float32Array(amount * 3);
+    const colors = new Float32Array(amount * 3);
     const speeds = new Float32Array(amount);
+    const palette = [
+      new THREE.Color('#38bdf8'),
+      new THREE.Color('#00f0ff'),
+      new THREE.Color('#ff2e97'),
+      new THREE.Color('#00ff88'),
+      new THREE.Color('#ffb84d'),
+    ];
     for (let i = 0; i < amount; i++) {
-      pos[i * 3] = (Math.random() - 0.5) * 110;
-      pos[i * 3 + 1] = Math.random() * 24 + 0.6;
-      pos[i * 3 + 2] = (Math.random() - 0.5) * 110;
-      speeds[i] = 0.22 + Math.random() * 0.42;
+      pos[i * 3] = (Math.random() - 0.5) * 116;
+      pos[i * 3 + 1] = Math.random() * 26 + 0.6;
+      pos[i * 3 + 2] = (Math.random() - 0.5) * 116;
+      speeds[i] = 0.22 + Math.random() * 0.45;
+      const c = palette[i % palette.length];
+      colors[i * 3] = c.r;
+      colors[i * 3 + 1] = c.g;
+      colors[i * 3 + 2] = c.b;
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+    const moteCanvas = document.createElement('canvas');
+    moteCanvas.width = moteCanvas.height = 32;
+    const mctx = moteCanvas.getContext('2d');
+    const mg = mctx.createRadialGradient(16, 16, 1, 16, 16, 16);
+    mg.addColorStop(0, 'rgba(255,255,255,1)');
+    mg.addColorStop(0.4, 'rgba(255,255,255,0.65)');
+    mg.addColorStop(1, 'rgba(0,0,0,0)');
+    mctx.fillStyle = mg;
+    mctx.fillRect(0, 0, 32, 32);
+    const moteTex = new THREE.CanvasTexture(moteCanvas);
+
     const points = new THREE.Points(
       geo,
       new THREE.PointsMaterial({
-        color: '#8eeeff',
-        size: 0.14,
+        size: 0.32,
+        map: moteTex,
+        vertexColors: true,
         transparent: true,
-        opacity: 0.55,
+        opacity: 0.76,
+        blending: THREE.AdditiveBlending,
         depthWrite: false,
       })
     );
@@ -549,7 +802,8 @@ export class CityBuilder {
       'drone_courier.glb',
     ].map((f) => `${BASE}models/${f}`);
 
-    const allUrls = [...sharedUrls, ...projects.map((p) => p.model)];
+    const modelUrls = projects.filter((p) => !p.procedural && p.model).map((p) => p.model);
+    const allUrls = [...sharedUrls, ...modelUrls];
     let loaded = 0;
     await Promise.all(
       allUrls.map((url) =>
