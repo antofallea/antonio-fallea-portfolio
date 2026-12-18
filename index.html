@@ -17,7 +17,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Space+Grotesk:wght@400;500;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
   </head>
@@ -25,14 +25,14 @@
     <main id="app">
       <canvas id="world" aria-label="Antonio Fallea's explorable 3D portfolio metropolis"></canvas>
 
-      <!-- Top Architectural HUD -->
+      <!-- Top Tactical Terminal HUD -->
       <header class="hud top-hud">
         <div class="brand-cluster">
           <a class="wordmark" id="returnBase" href="#base" aria-label="Return to Central Citadel">
-            AF<span>_</span>
+            root@antofallea<span>:~#</span>
           </a>
           <span class="brand-divider"></span>
-          <span class="brand-sub" data-i18n="subtitle">COMPUTER SCIENCE · SOFTWARE ENGINEERING · AI SYSTEMS</span>
+          <span class="brand-sub" id="coordsReadout">X:+00.0 Z:+13.8</span>
         </div>
 
         <div class="zone-readout">
@@ -127,18 +127,23 @@
           <div class="intro-vignette"></div>
         </div>
         <div class="intro-content">
-          <p class="eyebrow" data-i18n="introEyebrow">ANTONIO FALLEA // DIGITAL CITADEL</p>
+          <div class="boot-console" aria-hidden="true">
+            <div><span class="boot-ok">[OK]</span> kernel: citadel_webgl_v3 // pbr_wet_asphalt + rain_sim</div>
+            <div><span class="boot-ok">[OK]</span> net: wg0 10.88.0.1/24 UP · kvm: kali-pentest-lab READY</div>
+            <div><span class="boot-ok">[OK]</span> index: 11 public repositories mounted @antofallea</div>
+          </div>
+          <p class="eyebrow" data-i18n="introEyebrow">SYS://ANTOFALLEA // ROOT_ACCESS</p>
           <h1>
-            <span data-i18n="introTitleA">Enter the</span><br />
-            <em data-i18n="introTitleEm">Metropolis.</em>
+            <span data-i18n="introTitleA">ANTONIO FALLEA</span><br />
+            <em data-i18n="introTitleEm">ROOT_CITADEL</em>
           </h1>
           <p class="intro-lead" data-i18n="introLead">
-            An interactive 3D architectural world crafted in Blender & Three.js. Every pavilion showcases a public engineering repository from GitHub.
+            Rain-slicked nocturnal systems showcase built in Three.js & Blender. Walk the perimeter or inspect all 11 open-source repositories — from Verilog RISC silicon and KVM Kali labs to WireGuard self-hosted cloud and AI retrieval.
           </p>
 
           <div class="intro-loader" id="introLoader">
             <div class="loader-meta">
-              <span data-i18n="loadingAssets">SCULPTING CITADEL ASSETS</span>
+              <span data-i18n="loadingAssets">MOUNTING CITADEL SECTORS</span>
               <b id="loaderPct">0%</b>
             </div>
             <div class="loader-track"><i id="loaderFill"></i></div>
@@ -146,14 +151,14 @@
 
           <div class="intro-actions" id="introActions">
             <button id="enterWorld" class="primary-cta" disabled>
-              <span data-i18n="introCta">ENTER WORLD</span> <em>↗</em>
+              <span data-i18n="introCta">./ENTER_CITADEL</span> <em>_</em>
             </button>
             <button id="introOpenDirectory" class="secondary-cta" disabled>
-              <span data-i18n="introDirectory">BROWSE ALL 11 PROJECTS</span>
+              <span data-i18n="introDirectory">LS /PROJECTS (11)</span>
             </button>
           </div>
 
-          <small data-i18n="introHint">WASD MOVE · SHIFT SPRINT · DRAG ORBIT · CLICK PAVILION · E INSPECT</small>
+          <small data-i18n="introHint">WASD MOVE · SHIFT SPRINT · DRAG ORBIT · CLICK NODE · E INSPECT</small>
         </div>
       </section>
 

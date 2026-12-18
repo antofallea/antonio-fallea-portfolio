@@ -29,6 +29,7 @@ export class UIManager {
     this.canvas = document.querySelector('#world');
     this.zoneName = document.querySelector('#zoneName');
     this.zoneDot = document.querySelector('#zoneDot');
+    this.coordsReadout = document.querySelector('#coordsReadout');
     this.missionText = document.querySelector('#missionText');
     this.interactionPrompt = document.querySelector('#interactionPrompt');
     this.nearbyName = document.querySelector('#nearbyName');
@@ -555,6 +556,15 @@ export class UIManager {
   }
 
   update() {
+    // Live tactical GPS coordinates readout in top terminal bar
+    if (this.coordsReadout) {
+      const x = this.player.group.position.x;
+      const z = this.player.group.position.z;
+      const sx = `${x >= 0 ? '+' : ''}${x.toFixed(1)}`;
+      const sz = `${z >= 0 ? '+' : ''}${z.toFixed(1)}`;
+      this.coordsReadout.textContent = `POS[${sx}, ${sz}]`;
+    }
+
     // Update live player radar marker even during intro orbit
     if (this.miniPlayer) {
       const px = 50 + (this.player.group.position.x / 50) * 44;
@@ -587,7 +597,7 @@ export class UIManager {
           : this.player.group.position.length() < 14
             ? copy.baseCamp
             : copy.openWorld;
-        const dotColor = district ? district.color : '#00f0ff';
+        const dotColor = district ? district.color : '#00ff66';
         this.zoneName.textContent = label;
         this.zoneDot.style.background = dotColor;
         this.zoneDot.style.boxShadow = `0 0 10px ${dotColor}`;

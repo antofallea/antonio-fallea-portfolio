@@ -1,18 +1,18 @@
 :root {
-  --bg-deep: #040914;
-  --panel: rgba(7, 16, 32, 0.78);
-  --panel-strong: rgba(8, 19, 38, 0.94);
-  --border: rgba(94, 214, 255, 0.22);
-  --border-bright: rgba(0, 240, 255, 0.55);
-  --text: #edf6ff;
-  --text-muted: #98b0cc;
-  --cyan: #00f0ff;
-  --pink: #ff2e97;
-  --emerald: #10f5a8;
-  --gold: #ffb84d;
-  --violet: #9d6bff;
-  --navy: #071426;
-  --mono: 'DM Mono', monospace;
+  --bg-deep: #050708;
+  --panel: rgba(8, 12, 14, 0.88);
+  --panel-strong: rgba(7, 11, 13, 0.97);
+  --border: rgba(0, 255, 102, 0.20);
+  --border-bright: rgba(0, 255, 102, 0.58);
+  --text: #e6f0eb;
+  --text-muted: #7c8f86;
+  --cyan: #00ff66;
+  --pink: #f59e0b;
+  --emerald: #00ff66;
+  --gold: #f59e0b;
+  --violet: #22d3aa;
+  --navy: #040906;
+  --mono: 'JetBrains Mono', 'DM Mono', monospace;
   --display: 'Space Grotesk', sans-serif;
 }
 
@@ -87,7 +87,7 @@ button {
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
   gap: 16px;
-  background: linear-gradient(to bottom, rgba(4, 9, 20, 0.88) 0%, rgba(4, 9, 20, 0.35) 68%, transparent 100%);
+  background: linear-gradient(to bottom, rgba(5, 8, 9, 0.88) 0%, rgba(5, 8, 9, 0.35) 68%, transparent 100%);
   pointer-events: none;
 }
 
@@ -107,7 +107,7 @@ button {
   letter-spacing: -2.5px;
   text-decoration: none;
   color: #f4fbff;
-  text-shadow: 0 0 18px rgba(0, 240, 255, 0.35);
+  text-shadow: 0 0 18px rgba(0, 255, 102, 0.35);
 }
 
 .wordmark span {
@@ -186,13 +186,13 @@ button {
 
 .hud-btn:hover {
   border-color: var(--border-bright);
-  background: rgba(0, 240, 255, 0.14);
+  background: rgba(0, 255, 102, 0.14);
   transform: translateY(-1px);
 }
 
 .accent-btn {
-  border-color: rgba(0, 240, 255, 0.45);
-  background: rgba(0, 240, 255, 0.12);
+  border-color: rgba(0, 255, 102, 0.45);
+  background: rgba(0, 255, 102, 0.12);
 }
 
 .pill-count {
@@ -240,13 +240,13 @@ button {
   text-decoration: none;
   padding: 8px 12px;
   border-radius: 8px;
-  border: 1px solid rgba(255, 46, 151, 0.38);
-  background: rgba(255, 46, 151, 0.1);
+  border: 1px solid rgba(245, 158, 11, 0.38);
+  background: rgba(245, 158, 11, 0.1);
   color: #fff;
 }
 
 .github-link:hover {
-  background: rgba(255, 46, 151, 0.22);
+  background: rgba(245, 158, 11, 0.22);
   border-color: var(--pink);
 }
 
@@ -296,9 +296,9 @@ button {
   height: 164px;
   overflow: hidden;
   border-radius: 8px;
-  border: 1px solid rgba(0, 240, 255, 0.25);
+  border: 1px solid rgba(0, 255, 102, 0.25);
   background:
-    radial-gradient(circle at 50% 50%, rgba(0, 240, 255, 0.14) 0%, transparent 56%),
+    radial-gradient(circle at 50% 50%, rgba(0, 255, 102, 0.14) 0%, transparent 56%),
     linear-gradient(145deg, #061326 0%, #0a1b33 100%);
 }
 
@@ -446,8 +446,8 @@ button {
 
 .controls-hud kbd {
   display: inline-block;
-  border: 1px solid rgba(0, 240, 255, 0.36);
-  background: rgba(0, 240, 255, 0.08);
+  border: 1px solid rgba(0, 255, 102, 0.36);
+  background: rgba(0, 255, 102, 0.08);
   color: var(--cyan);
   padding: 2px 6px;
   border-radius: 4px;
@@ -468,7 +468,7 @@ button {
   border-radius: 999px;
   background: rgba(6, 17, 34, 0.94);
   border: 1px solid var(--cyan);
-  box-shadow: 0 0 28px rgba(0, 240, 255, 0.25);
+  box-shadow: 0 0 28px rgba(0, 255, 102, 0.25);
   font: 500 11px var(--mono);
   letter-spacing: 0.1em;
   pointer-events: none;
@@ -541,8 +541,8 @@ button {
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(circle at 50% 42%, rgba(4, 12, 26, 0.42) 0%, rgba(4, 9, 20, 0.92) 78%),
-    linear-gradient(180deg, rgba(4, 9, 20, 0.72) 0%, rgba(4, 9, 20, 0.52) 50%, rgba(4, 9, 20, 0.94) 100%);
+    radial-gradient(circle at 50% 42%, rgba(4, 12, 26, 0.42) 0%, rgba(5, 8, 9, 0.92) 78%),
+    linear-gradient(180deg, rgba(5, 8, 9, 0.72) 0%, rgba(5, 8, 9, 0.52) 50%, rgba(5, 8, 9, 0.94) 100%);
   backdrop-filter: blur(4px);
 }
 
@@ -561,8 +561,8 @@ button {
   margin-bottom: 14px;
   padding: 6px 14px;
   border-radius: 999px;
-  border: 1px solid rgba(255, 46, 151, 0.35);
-  background: rgba(255, 46, 151, 0.08);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  background: rgba(245, 158, 11, 0.08);
 }
 
 .intro-content h1 {
@@ -571,7 +571,7 @@ button {
   line-height: 0.96;
   font-weight: 700;
   letter-spacing: -0.05em;
-  text-shadow: 0 12px 45px rgba(0, 240, 255, 0.25);
+  text-shadow: 0 12px 45px rgba(0, 255, 102, 0.25);
 }
 
 .intro-content h1 em {
@@ -644,12 +644,12 @@ button {
   border-radius: 999px;
   font: 700 12px var(--mono);
   letter-spacing: 0.12em;
-  box-shadow: 0 0 32px rgba(0, 240, 255, 0.38);
+  box-shadow: 0 0 32px rgba(0, 255, 102, 0.38);
 }
 
 .primary-cta:hover:not(:disabled) {
   transform: translateY(-2px) scale(1.02);
-  box-shadow: 0 0 42px rgba(0, 240, 255, 0.6);
+  box-shadow: 0 0 42px rgba(0, 255, 102, 0.6);
 }
 
 .primary-cta em {
@@ -670,7 +670,7 @@ button {
 
 .secondary-cta:hover:not(:disabled) {
   border-color: var(--cyan);
-  background: rgba(0, 240, 255, 0.12);
+  background: rgba(0, 255, 102, 0.12);
   transform: translateY(-2px);
 }
 
@@ -691,17 +691,17 @@ button {
    MODALS (PROJECT SHOWCASE, ARCHIVE DIRECTORY, PROFILE)
    ========================================================= */
 .showcase-dialog {
-  border: 1px solid rgba(0, 240, 255, 0.28);
+  border: 1px solid rgba(0, 255, 102, 0.28);
   background: var(--panel-strong);
   color: var(--text);
   border-radius: 18px;
   padding: 0;
   max-height: 92vh;
   overflow-y: auto;
-  box-shadow: 0 28px 110px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(0, 240, 255, 0.08);
+  box-shadow: 0 28px 110px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(0, 255, 102, 0.08);
   backdrop-filter: blur(18px);
   scrollbar-width: thin;
-  scrollbar-color: rgba(0, 240, 255, 0.42) rgba(4, 10, 22, 0.7);
+  scrollbar-color: rgba(0, 255, 102, 0.42) rgba(4, 10, 22, 0.7);
 }
 
 .showcase-dialog::-webkit-scrollbar {
@@ -714,12 +714,12 @@ button {
 }
 
 .showcase-dialog::-webkit-scrollbar-thumb {
-  background: rgba(0, 240, 255, 0.36);
+  background: rgba(0, 255, 102, 0.36);
   border-radius: 999px;
 }
 
 .showcase-dialog::-webkit-scrollbar-thumb:hover {
-  background: rgba(0, 240, 255, 0.65);
+  background: rgba(0, 255, 102, 0.65);
 }
 
 .showcase-dialog::backdrop {
@@ -776,7 +776,7 @@ button {
 .dialog-media-overlay {
   position: absolute;
   inset: 0;
-  background: linear-gradient(to top, rgba(8, 19, 38, 0.96) 0%, rgba(8, 19, 38, 0.12) 48%, transparent 100%);
+  background: linear-gradient(to top, rgba(7, 11, 13, 0.96) 0%, rgba(7, 11, 13, 0.12) 48%, transparent 100%);
 }
 
 .dialog-media-badges {
@@ -883,8 +883,8 @@ button {
   padding: 6px 11px;
   border-radius: 6px;
   color: #a9e4ff;
-  border: 1px solid rgba(0, 240, 255, 0.28);
-  background: rgba(0, 240, 255, 0.07);
+  border: 1px solid rgba(0, 255, 102, 0.28);
+  background: rgba(0, 255, 102, 0.07);
 }
 
 .dialog-footer {
@@ -909,7 +909,7 @@ button {
 
 .repo-button:hover {
   background: #ffffff;
-  box-shadow: 0 0 24px rgba(0, 240, 255, 0.55);
+  box-shadow: 0 0 24px rgba(0, 255, 102, 0.55);
   transform: translateY(-1px);
 }
 
@@ -1225,7 +1225,7 @@ button {
   border-radius: 999px;
   font: 500 11px var(--mono);
   letter-spacing: 0.1em;
-  box-shadow: 0 8px 32px rgba(0, 240, 255, 0.25);
+  box-shadow: 0 8px 32px rgba(0, 255, 102, 0.25);
   transition: opacity 0.28s ease, transform 0.28s ease;
 }
 
@@ -1257,7 +1257,7 @@ button {
   font-weight: 700;
   letter-spacing: -0.04em;
   margin: 0 0 6px;
-  text-shadow: 0 0 28px rgba(0, 240, 255, 0.45);
+  text-shadow: 0 0 28px rgba(0, 255, 102, 0.45);
 }
 
 .district-announcement .d-sub {
@@ -1359,7 +1359,7 @@ button {
     font-size: 20px;
     font-weight: 700;
     border-radius: 50%;
-    background: rgba(0, 240, 255, 0.22);
+    background: rgba(0, 255, 102, 0.22);
   }
   .domains-grid {
     grid-template-columns: 1fr;
@@ -1375,46 +1375,144 @@ button {
 
 
 /* =========================================================
-   DIGITAL CITADEL V2 VISUAL OVERHAUL
+   TACTICAL HACKING / OFFENSIVE-SECURITY NOIR OVERHAUL (V3)
+   Zero pink/purple AI slop — Matte carbon, phosphor green, sodium amber
    ========================================================= */
-.top-hud {
-  background: linear-gradient(
+body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 999;
+  pointer-events: none;
+  background: repeating-linear-gradient(
     to bottom,
-    rgba(3, 8, 22, 0.92) 0%,
-    rgba(6, 15, 34, 0.45) 72%,
-    transparent 100%
+    rgba(0, 0, 0, 0) 0px,
+    rgba(0, 0, 0, 0) 2px,
+    rgba(0, 255, 102, 0.018) 3px,
+    rgba(0, 0, 0, 0.06) 4px
   );
 }
 
-.zone-pill {
-  box-shadow: 0 0 24px rgba(0, 240, 255, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+.top-hud {
+  background: linear-gradient(
+    to bottom,
+    rgba(4, 7, 8, 0.96) 0%,
+    rgba(5, 9, 10, 0.62) 74%,
+    transparent 100%
+  );
+  border-bottom: 1px solid rgba(0, 255, 102, 0.1);
 }
 
-.hud-btn:hover,
+.wordmark {
+  font: 700 15px var(--mono);
+  letter-spacing: 0.04em;
+  color: #e6f0eb;
+  text-shadow: 0 0 12px rgba(0, 255, 102, 0.28);
+}
+
+.wordmark span {
+  color: #00ff66;
+}
+
+.brand-sub {
+  font: 500 11px var(--mono);
+  color: #00ff66;
+  opacity: 0.85;
+  letter-spacing: 0.08em;
+}
+
+.zone-pill,
+.hud-btn,
+.github-link,
+.mission-card,
+.map-card,
+.controls-hud,
+.interaction-prompt,
+.showcase-dialog,
+.dir-card,
+.domain-tile,
+.filter-pill,
+.primary-cta,
+.secondary-cta,
+.repo-button,
+.warp-button,
+.dir-btn {
+  border-radius: 3px !important;
+}
+
+.zone-pill {
+  background: rgba(6, 10, 12, 0.92);
+  border: 1px solid rgba(0, 255, 102, 0.26);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.55);
+}
+
+.hud-btn {
+  background: rgba(7, 11, 13, 0.9);
+  border: 1px solid rgba(124, 143, 134, 0.28);
+  color: #dce8e2;
+}
+
+.hud-btn:hover {
+  border-color: #00ff66;
+  background: rgba(0, 255, 102, 0.1);
+  color: #ffffff;
+  box-shadow: 0 0 14px rgba(0, 255, 102, 0.18);
+}
+
 .accent-btn {
-  box-shadow: 0 0 20px rgba(0, 240, 255, 0.22);
+  border-color: rgba(0, 255, 102, 0.55);
+  background: rgba(0, 255, 102, 0.12);
+}
+
+.pill-count {
+  background: #00ff66;
+  color: #040906;
+  border-radius: 2px;
+}
+
+.github-link {
+  border: 1px solid rgba(245, 158, 11, 0.48);
+  background: rgba(245, 158, 11, 0.09);
+  color: #f3ece0;
+}
+
+.github-link:hover {
+  border-color: #f59e0b;
+  background: rgba(245, 158, 11, 0.18);
+}
+
+.github-link span {
+  color: #f59e0b;
 }
 
 .mission-card,
 .map-card {
-  background: linear-gradient(155deg, rgba(8, 20, 42, 0.84), rgba(5, 13, 28, 0.88));
-  border-color: rgba(56, 189, 248, 0.28);
-  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  background: rgba(7, 11, 13, 0.92);
+  border: 1px solid rgba(0, 255, 102, 0.24);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65);
 }
 
-/* Holographic Radar Sweep Overlay */
+.minimap {
+  border-radius: 2px;
+  border: 1px solid rgba(0, 255, 102, 0.34);
+  background:
+    radial-gradient(circle at center, rgba(0, 255, 102, 0.09) 0%, rgba(4, 8, 9, 0.96) 72%),
+    repeating-linear-gradient(0deg, rgba(0, 255, 102, 0.06) 0 1px, transparent 1px 18px),
+    repeating-linear-gradient(90deg, rgba(0, 255, 102, 0.06) 0 1px, transparent 1px 18px);
+}
+
 .minimap::after {
   content: '';
   position: absolute;
   inset: -45%;
   background: conic-gradient(
     from 0deg,
-    rgba(0, 240, 255, 0.24) 0deg,
-    rgba(0, 240, 255, 0.04) 48deg,
-    transparent 70deg,
+    rgba(0, 255, 102, 0.26) 0deg,
+    rgba(0, 255, 102, 0.03) 42deg,
+    transparent 60deg,
     transparent 360deg
   );
-  animation: radarSweep 5.5s linear infinite;
+  animation: radarSweep 4.8s linear infinite;
   pointer-events: none;
 }
 
@@ -1428,8 +1526,9 @@ button {
 }
 
 .mini-pin {
-  box-shadow: 0 0 10px currentColor;
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  border-radius: 2px;
+  box-shadow: 0 0 8px currentColor;
+  transition: transform 0.18s ease;
 }
 
 .mini-pin:hover {
@@ -1437,34 +1536,110 @@ button {
   z-index: 5;
 }
 
-/* Intro Cinematic Typography & CTA Glow */
+/* Cinematic Noir Boot Terminal Intro */
+.intro-vignette {
+  background:
+    radial-gradient(circle at 60% 45%, rgba(4, 8, 9, 0.25) 0%, rgba(4, 7, 8, 0.88) 78%),
+    linear-gradient(to right, rgba(4, 7, 8, 0.94) 0%, rgba(4, 7, 8, 0.65) 55%, rgba(4, 7, 8, 0.45) 100%) !important;
+}
+
+.intro-hero-img {
+  filter: contrast(1.06) saturate(0.92) brightness(0.84);
+}
+
+.boot-console {
+  font: 500 11.5px var(--mono);
+  line-height: 1.65;
+  color: #8ea69a;
+  background: rgba(5, 9, 11, 0.84);
+  border: 1px solid rgba(0, 255, 102, 0.24);
+  border-left: 3px solid #00ff66;
+  padding: 10px 14px;
+  margin-bottom: 20px;
+  text-align: left;
+  max-width: 580px;
+}
+
+.boot-ok {
+  color: #00ff66;
+  font-weight: 700;
+  margin-right: 6px;
+}
+
+.intro-content h1 {
+  letter-spacing: -0.02em;
+  color: #eef5f1;
+}
+
 .intro-content h1 em {
-  background: linear-gradient(110deg, #00f0ff 0%, #38bdf8 42%, #ff2e97 82%, #00ff88 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  filter: drop-shadow(0 0 24px rgba(0, 240, 255, 0.32));
+  font-style: normal;
+  font-family: var(--mono);
+  background: none;
+  -webkit-background-clip: initial;
+  background-clip: initial;
+  color: #00ff66;
+  text-shadow: 0 0 22px rgba(0, 255, 102, 0.35);
+  filter: none;
+}
+
+.loader-track {
+  border-radius: 1px;
+  background: rgba(0, 255, 102, 0.12);
+}
+
+.loader-track i {
+  border-radius: 1px;
+  background: #00ff66;
+  box-shadow: 0 0 12px rgba(0, 255, 102, 0.5);
 }
 
 .primary-cta {
-  box-shadow: 0 12px 32px rgba(0, 240, 255, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  background: #00ff66 !important;
+  color: #040906 !important;
+  font-family: var(--mono) !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.08em;
+  border: 1px solid #00ff66 !important;
+  box-shadow: 0 0 24px rgba(0, 255, 102, 0.28);
 }
 
 .primary-cta:hover:not(:disabled) {
-  box-shadow: 0 16px 40px rgba(0, 240, 255, 0.5);
+  background: #2eff82 !important;
+  box-shadow: 0 0 32px rgba(0, 255, 102, 0.45);
 }
 
-/* Showcase Dialogs & Directory Cards Polish */
+.secondary-cta {
+  background: rgba(6, 10, 12, 0.88) !important;
+  color: #e6f0eb !important;
+  font-family: var(--mono) !important;
+  border: 1px solid rgba(245, 158, 11, 0.55) !important;
+}
+
+.secondary-cta:hover:not(:disabled) {
+  border-color: #f59e0b !important;
+  background: rgba(245, 158, 11, 0.14) !important;
+}
+
+/* Tactical Dossier Modals & Archive Grid */
 .showcase-dialog {
-  background: linear-gradient(160deg, rgba(9, 20, 42, 0.96), rgba(4, 10, 24, 0.98));
-  border-color: rgba(56, 189, 248, 0.35);
-  box-shadow: 0 34px 90px rgba(0, 0, 0, 0.72), 0 0 40px rgba(0, 240, 255, 0.12);
+  background: #070b0d;
+  border: 1px solid rgba(0, 255, 102, 0.34);
+  box-shadow: 0 30px 90px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(0, 255, 102, 0.08);
+}
+
+.filter-pill.active {
+  background: #00ff66;
+  color: #040906;
+  border-color: #00ff66;
+  font-weight: 700;
 }
 
 .dir-card {
   position: relative;
   overflow: hidden;
-  transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+  background: #0a1013;
+  border: 1px solid rgba(124, 143, 134, 0.22);
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
 .dir-card::before {
@@ -1474,21 +1649,42 @@ button {
   left: 0;
   right: 0;
   height: 2px;
-  background: linear-gradient(90deg, transparent, var(--card-accent, #00f0ff), transparent);
-  opacity: 0.85;
+  background: var(--card-accent, #00ff66);
+  opacity: 0.78;
   z-index: 3;
 }
 
 .dir-card:hover {
-  transform: translateY(-4px);
-  border-color: var(--card-accent, var(--cyan));
-  box-shadow: 0 20px 44px rgba(0, 0, 0, 0.55), 0 0 24px color-mix(in srgb, var(--card-accent, #00f0ff) 25%, transparent);
+  transform: translateY(-3px);
+  border-color: var(--card-accent, #00ff66);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.65);
 }
 
 .dir-card-thumb img {
-  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 0.4s ease;
 }
 
 .dir-card:hover .dir-card-thumb img {
-  transform: scale(1.06);
+  transform: scale(1.05);
+}
+
+.dir-btn.primary,
+.repo-button {
+  background: #00ff66 !important;
+  color: #040906 !important;
+  font-family: var(--mono);
+  font-weight: 700;
+}
+
+.repo-button:hover,
+.dir-btn.primary:hover {
+  background: #2bff82 !important;
+}
+
+.toast {
+  border-radius: 2px;
+  background: rgba(6, 10, 12, 0.96);
+  border: 1px solid #00ff66;
+  font-family: var(--mono);
+  color: #00ff66;
 }
