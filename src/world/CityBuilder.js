@@ -102,24 +102,34 @@ export class CityBuilder {
     addRoad(6.2, 98, -46, 0, true);
     addRoad(6.2, 98, 46, 0, true);
 
-    // Sleek glowing neon curb energy rails along the cardinal Grand Avenues
-    const addAvenueNeonRail = (horiz, offset) => {
-      const mat = horiz ? this.assets.materials.neonCyan : this.assets.materials.neonPink;
-      const segLen = 31;
-      if (horiz) {
-        this.box(segLen, 0.04, 0.08, -28.5, 0.145, offset, mat);
-        this.box(segLen, 0.04, 0.08, 28.5, 0.145, offset, mat);
-      } else {
-        this.box(0.08, 0.04, segLen, offset, 0.145, -28.5, mat);
-        this.box(0.08, 0.04, segLen, offset, 0.145, 28.5, mat);
+    // Concrete security bollards & matte steel perimeter around Central Plaza (Watch Dogs / data-center realism)
+    const bollardGeo = this.assets.getCylinderGeometry(0.14, 0.16, 0.92, 10);
+    for (let i = 0; i < 20; i++) {
+      const ang = (i / 20) * Math.PI * 2;
+      // Leave clear openings for the 4 cardinal avenues
+      if (
+        Math.abs(Math.cos(ang)) > 0.94 ||
+        Math.abs(Math.sin(ang)) > 0.94
+      ) {
+        continue;
       }
-    };
-    addAvenueNeonRail(true, 4.02);
-    addAvenueNeonRail(true, -4.02);
-    addAvenueNeonRail(false, 4.02);
-    addAvenueNeonRail(false, -4.02);
+      const bx = Math.cos(ang) * 11.4;
+      const bz = Math.sin(ang) * 11.4;
+      const bollard = new THREE.Mesh(bollardGeo, this.assets.materials.darkSteel);
+      bollard.position.set(bx, 0.46, bz);
+      bollard.castShadow = this.highQuality;
+      this.world.add(bollard);
 
-    // Central Roundabout Architectural Plaza
+      // Subtle tiny amber top marker LED on bollard
+      const cap = new THREE.Mesh(
+        this.assets.getCylinderGeometry(0.11, 0.11, 0.05, 8),
+        this.assets.materials.neonAmber
+      );
+      cap.position.set(bx, 0.94, bz);
+      this.world.add(cap);
+    }
+
+    // Central Roundabout Concrete Plaza
     const plazaDisc = this.createMesh(
       this.assets.getCylinderGeometry(11.6, 11.9, 0.14, 48),
       this.assets.materials.plaza,
@@ -129,40 +139,54 @@ export class CityBuilder {
     );
     plazaDisc.receiveShadow = this.highQuality;
 
-    // Glowing inlaid circuit rings around Central Plaza
+    // Restrained inlaid phosphor-green & steel perimeter markings on wet concrete
     const ringOuter = new THREE.Mesh(
-      new THREE.RingGeometry(11.15, 11.45, 64),
-      new THREE.MeshBasicMaterial({ color: '#00f0ff', side: THREE.DoubleSide })
+      new THREE.RingGeometry(11.18, 11.34, 64),
+      new THREE.MeshBasicMaterial({ color: '#00ff66', transparent: true, opacity: 0.55, side: THREE.DoubleSide })
     );
     ringOuter.rotation.x = -Math.PI / 2;
     ringOuter.position.y = 0.12;
     this.world.add(ringOuter);
 
     const ringInner = new THREE.Mesh(
-      new THREE.RingGeometry(6.35, 6.55, 48),
-      new THREE.MeshBasicMaterial({ color: '#ffb84d', side: THREE.DoubleSide })
+      new THREE.RingGeometry(6.38, 6.48, 48),
+      new THREE.MeshBasicMaterial({ color: '#f59e0b', transparent: true, opacity: 0.48, side: THREE.DoubleSide })
     );
     ringInner.rotation.x = -Math.PI / 2;
     ringInner.position.y = 0.125;
     this.world.add(ringInner);
 
-    // Subtle elevated holographic orbital ring spinning around Central Citadel HQ
-    const holoPlazaRing = new THREE.Mesh(
-      new THREE.TorusGeometry(9.2, 0.045, 12, 72),
-      new THREE.MeshBasicMaterial({ color: '#38bdf8', transparent: true, opacity: 0.45 })
-    );
-    holoPlazaRing.rotation.x = Math.PI / 2;
-    holoPlazaRing.position.y = 0.55;
-    this.world.add(holoPlazaRing);
-    this.animatedObjects.push({
-      node: holoPlazaRing,
-      baseY: 0.55,
-      baseRotX: Math.PI / 2,
-      baseRotY: 0,
-      baseRotZ: 0,
-      kind: 'Anim_Spin',
-      phase: 0.5,
-    });
+    // 4 Live-Updating Tactical Server Terminal Kiosks mounted facing each cardinal approach
+    const kioskSpecs = [
+      { x: 0, z: 6.8, rotY: 0, label: 'TTY0 // CITADEL_SYS' },
+      { x: 0, z: -6.8, rotY: Math.PI, label: 'TTY1 // KVM_NET' },
+      { x: 6.8, z: 0, rotY: Math.PI / 2, label: 'TTY2 // WG0_CLOUD' },
+      { x: -6.8, z: 0, rotY: -Math.PI / 2, label: 'TTY3 // KERNEL_LOG' },
+    ];
+    for (const k of kioskSpecs) {
+      const kGroup = new THREE.Group();
+      kGroup.position.set(k.x, 0.12, k.z);
+      kGroup.rotation.y = k.rotY;
+
+      const frame = new THREE.Mesh(this.assets.getBoxGeometry(2.6, 1.75, 0.24), this.assets.materials.darkSteel);
+      frame.position.y = 1.45;
+      frame.castShadow = this.highQuality;
+      kGroup.add(frame);
+
+      const post = new THREE.Mesh(this.assets.getBoxGeometry(0.32, 0.72, 0.22), this.assets.materials.darkSteel);
+      post.position.y = 0.36;
+      kGroup.add(post);
+
+      const screenTex = this.assets.createLiveTerminalTexture(k.label, '#00ff66');
+      const screen = new THREE.Mesh(
+        this.assets.getPlaneGeometry(2.38, 1.48),
+        new THREE.MeshBasicMaterial({ map: screenTex })
+      );
+      screen.position.set(0, 1.46, 0.13);
+      kGroup.add(screen);
+
+      this.world.add(kGroup);
+    }
   }
 
   registerAnimNodes(animNodes, phaseOffset = 0) {
@@ -196,10 +220,10 @@ export class CityBuilder {
 
   async buildDistrictGates() {
     const gateSpecs = [
-      { x: 0, z: -15.5, rotY: 0, title: 'NORTH QUARTERS', sub: 'AI RESEARCH · SYSTEMS & SILICON', color: '#00f0ff' },
-      { x: 0, z: 15.5, rotY: Math.PI, title: 'SOUTH QUARTERS', sub: 'CLOUD · SECURITY · FULL-STACK · ARENA', color: '#10f5a8' },
-      { x: 15.5, z: 0, rotY: -Math.PI / 2, title: 'EAST CORRIDOR', sub: 'AI LAB · VAULTCLOUD · FULL-STACK', color: '#ff2e97' },
-      { x: -15.5, z: 0, rotY: Math.PI / 2, title: 'WEST CORRIDOR', sub: 'SYSTEMS · CYBERDECK OS · ARENA', color: '#ffb84d' },
+      { x: 0, z: -15.5, rotY: 0, title: 'SEC-01 // NORTH', sub: 'AI RETRIEVAL · SILICON & OS', color: '#00ff66' },
+      { x: 0, z: 15.5, rotY: Math.PI, title: 'SEC-02 // SOUTH', sub: 'VAULTCLOUD · CYBERDECK · FULL-STACK', color: '#10b981' },
+      { x: 15.5, z: 0, rotY: -Math.PI / 2, title: 'SEC-03 // EAST', sub: 'AI LAB · CLOUD · WEB ARCHITECTURE', color: '#22d3aa' },
+      { x: -15.5, z: 0, rotY: Math.PI / 2, title: 'SEC-04 // WEST', sub: 'VERILOG · IPC · DATABASES · OPS', color: '#f59e0b' },
     ];
 
     for (const g of gateSpecs) {
@@ -536,7 +560,7 @@ export class CityBuilder {
     this.clickables.push(hitMesh);
 
     if (this.highQuality) {
-      const light = new THREE.PointLight('#ff48c8', 5.5, 16, 2);
+      const light = new THREE.PointLight('#f59e0b', 5.2, 16, 2);
       light.position.set(0, 4.8, 0);
       group.add(light);
     }
@@ -607,11 +631,27 @@ export class CityBuilder {
       lampSpots.push({ x: 5.1, z: d, rot: Math.PI });
     });
 
+    // Warm realistic sodium-vapor light cones beneath streetlamps
+    const coneGeo = new THREE.ConeGeometry(2.6, 5.2, 16, 1, true);
+    const coneMat = new THREE.MeshBasicMaterial({
+      color: '#ff9b3d',
+      transparent: true,
+      opacity: 0.048,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
     for (const l of lampSpots) {
       const { scene: lamp } = await this.assets.instantiateModel(`${BASE}models/street_lamp.glb`);
       lamp.position.set(l.x, 0, l.z);
       lamp.rotation.y = l.rot;
       this.world.add(lamp);
+
+      if (this.highQuality) {
+        const cone = new THREE.Mesh(coneGeo, coneMat);
+        cone.position.set(l.x, 2.7, l.z);
+        this.world.add(cone);
+      }
     }
 
     // Sculpted Blender Cyber-Trees in illuminated planters lining plaza corners & avenues
@@ -693,65 +733,48 @@ export class CityBuilder {
   }
 
   buildParticlesAndWaypoint() {
-    // Multi-color luminous atmospheric cyber-motes drifting through the citadel night air
-    const amount = this.highQuality ? 1050 : 380;
-    const pos = new Float32Array(amount * 3);
-    const colors = new Float32Array(amount * 3);
-    const speeds = new Float32Array(amount);
-    const palette = [
-      new THREE.Color('#38bdf8'),
-      new THREE.Color('#00f0ff'),
-      new THREE.Color('#ff2e97'),
-      new THREE.Color('#00ff88'),
-      new THREE.Color('#ffb84d'),
-    ];
-    for (let i = 0; i < amount; i++) {
-      pos[i * 3] = (Math.random() - 0.5) * 116;
-      pos[i * 3 + 1] = Math.random() * 26 + 0.6;
-      pos[i * 3 + 2] = (Math.random() - 0.5) * 116;
-      speeds[i] = 0.22 + Math.random() * 0.45;
-      const c = palette[i % palette.length];
-      colors[i * 3] = c.r;
-      colors[i * 3 + 1] = c.g;
-      colors[i * 3 + 2] = c.b;
+    // Realistic diagonal nocturnal rainfall streaks catching moonlight & sodium streetlights
+    const dropCount = this.highQuality ? 2200 : 850;
+    const positions = new Float32Array(dropCount * 6);
+    const speeds = new Float32Array(dropCount);
+    const lengths = new Float32Array(dropCount);
+
+    for (let i = 0; i < dropCount; i++) {
+      const x = (Math.random() - 0.5) * 118;
+      const y = Math.random() * 34 + 0.5;
+      const z = (Math.random() - 0.5) * 118;
+      const len = 0.55 + Math.random() * 0.55;
+      lengths[i] = len;
+      speeds[i] = 24 + Math.random() * 14;
+
+      positions[i * 6] = x;
+      positions[i * 6 + 1] = y;
+      positions[i * 6 + 2] = z;
+      positions[i * 6 + 3] = x + 0.09;
+      positions[i * 6 + 4] = y - len;
+      positions[i * 6 + 5] = z + 0.06;
     }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
 
-    const moteCanvas = document.createElement('canvas');
-    moteCanvas.width = moteCanvas.height = 32;
-    const mctx = moteCanvas.getContext('2d');
-    const mg = mctx.createRadialGradient(16, 16, 1, 16, 16, 16);
-    mg.addColorStop(0, 'rgba(255,255,255,1)');
-    mg.addColorStop(0.4, 'rgba(255,255,255,0.65)');
-    mg.addColorStop(1, 'rgba(0,0,0,0)');
-    mctx.fillStyle = mg;
-    mctx.fillRect(0, 0, 32, 32);
-    const moteTex = new THREE.CanvasTexture(moteCanvas);
+    const rainGeo = new THREE.BufferGeometry();
+    rainGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    const rainMat = new THREE.LineBasicMaterial({
+      color: '#9db8c6',
+      transparent: true,
+      opacity: this.highQuality ? 0.24 : 0.18,
+      depthWrite: false,
+    });
+    const rainLines = new THREE.LineSegments(rainGeo, rainMat);
+    this.scene.add(rainLines);
+    this.particles = { lines: rainLines, speeds, lengths };
 
-    const points = new THREE.Points(
-      geo,
-      new THREE.PointsMaterial({
-        size: 0.32,
-        map: moteTex,
-        vertexColors: true,
-        transparent: true,
-        opacity: 0.76,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      })
-    );
-    this.scene.add(points);
-    this.particles = { points, speeds };
-
-    // Interactive destination waypoint ring
+    // Crisp tactical phosphor-green destination waypoint bracket
     const wpGroup = new THREE.Group();
     const outer = new THREE.Mesh(
-      new THREE.RingGeometry(0.62, 0.85, 32),
-      new THREE.MeshBasicMaterial({ color: '#00f0ff', side: THREE.DoubleSide, transparent: true, opacity: 0.9 })
+      new THREE.RingGeometry(0.64, 0.78, 4),
+      new THREE.MeshBasicMaterial({ color: '#00ff66', side: THREE.DoubleSide, transparent: true, opacity: 0.9 })
     );
     outer.rotation.x = -Math.PI / 2;
+    outer.rotation.z = Math.PI / 4;
     wpGroup.add(outer);
     wpGroup.position.y = 0.1;
     wpGroup.visible = false;
@@ -919,17 +942,32 @@ export class CityBuilder {
       d.mesh.rotation.y = Math.atan2(-Math.sin(d.angle) * Math.sign(d.s), Math.cos(d.angle) * Math.sign(d.s));
     }
 
-    // Animate floating atmospheric motes
-    if (this.particles) {
-      const arr = this.particles.points.geometry.attributes.position.array;
-      const speeds = this.particles.speeds;
+    // Animate realistic falling rain streaks
+    if (this.particles && this.particles.lines) {
+      const arr = this.particles.lines.geometry.attributes.position.array;
+      const { speeds, lengths } = this.particles;
       for (let i = 0; i < speeds.length; i++) {
-        arr[i * 3 + 1] += speeds[i] * delta * 0.55;
-        arr[i * 3] += Math.sin(time * 0.4 + i) * 0.14 * delta;
-        if (arr[i * 3 + 1] > 25) arr[i * 3 + 1] = 0.6;
+        const drop = speeds[i] * delta;
+        let y = arr[i * 6 + 1] - drop;
+        let x = arr[i * 6] + drop * 0.06;
+        let z = arr[i * 6 + 2] + drop * 0.04;
+        if (y < 0.2) {
+          y = 30 + Math.random() * 6;
+          x = (Math.random() - 0.5) * 118;
+          z = (Math.random() - 0.5) * 118;
+        }
+        arr[i * 6] = x;
+        arr[i * 6 + 1] = y;
+        arr[i * 6 + 2] = z;
+        arr[i * 6 + 3] = x + 0.09;
+        arr[i * 6 + 4] = y - lengths[i];
+        arr[i * 6 + 5] = z + 0.06;
       }
-      this.particles.points.geometry.attributes.position.needsUpdate = true;
+      this.particles.lines.geometry.attributes.position.needsUpdate = true;
     }
+
+    // Refresh live CRT terminal screens mounted in Central Plaza
+    this.assets.updateTerminals(delta);
 
     // Pulse destination waypoint ring
     if (this.waypointMesh && this.waypointMesh.visible) {

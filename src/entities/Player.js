@@ -66,13 +66,13 @@ export class Player {
       this.switchAnimation('Idle');
     });
 
-    // Subtle futuristic locator ring beneath Antonio
+    // Crisp tactical phosphor-green locator reticle beneath Antonio
     const footRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.52, 0.66, 28),
+      new THREE.RingGeometry(0.56, 0.63, 32),
       new THREE.MeshBasicMaterial({
-        color: '#00f0ff',
+        color: '#00ff66',
         transparent: true,
-        opacity: 0.65,
+        opacity: 0.58,
         side: THREE.DoubleSide,
         depthWrite: false,
       })
@@ -81,7 +81,7 @@ export class Player {
     footRing.position.y = 0.04;
     this.group.add(footRing);
 
-    const playerLight = new THREE.PointLight('#a6ecff', 5.5, 13, 2);
+    const playerLight = new THREE.PointLight('#d6e6ec', 4.6, 12, 2);
     playerLight.position.set(0, 3.6, 2.2);
     this.group.add(playerLight);
   }
