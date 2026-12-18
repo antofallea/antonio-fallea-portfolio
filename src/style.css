@@ -1372,3 +1372,123 @@ button {
     padding: 20px;
   }
 }
+
+
+/* =========================================================
+   DIGITAL CITADEL V2 VISUAL OVERHAUL
+   ========================================================= */
+.top-hud {
+  background: linear-gradient(
+    to bottom,
+    rgba(3, 8, 22, 0.92) 0%,
+    rgba(6, 15, 34, 0.45) 72%,
+    transparent 100%
+  );
+}
+
+.zone-pill {
+  box-shadow: 0 0 24px rgba(0, 240, 255, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.hud-btn:hover,
+.accent-btn {
+  box-shadow: 0 0 20px rgba(0, 240, 255, 0.22);
+}
+
+.mission-card,
+.map-card {
+  background: linear-gradient(155deg, rgba(8, 20, 42, 0.84), rgba(5, 13, 28, 0.88));
+  border-color: rgba(56, 189, 248, 0.28);
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+/* Holographic Radar Sweep Overlay */
+.minimap::after {
+  content: '';
+  position: absolute;
+  inset: -45%;
+  background: conic-gradient(
+    from 0deg,
+    rgba(0, 240, 255, 0.24) 0deg,
+    rgba(0, 240, 255, 0.04) 48deg,
+    transparent 70deg,
+    transparent 360deg
+  );
+  animation: radarSweep 5.5s linear infinite;
+  pointer-events: none;
+}
+
+@keyframes radarSweep {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.mini-pin {
+  box-shadow: 0 0 10px currentColor;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.mini-pin:hover {
+  transform: translate(-50%, -50%) scale(1.45);
+  z-index: 5;
+}
+
+/* Intro Cinematic Typography & CTA Glow */
+.intro-content h1 em {
+  background: linear-gradient(110deg, #00f0ff 0%, #38bdf8 42%, #ff2e97 82%, #00ff88 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 24px rgba(0, 240, 255, 0.32));
+}
+
+.primary-cta {
+  box-shadow: 0 12px 32px rgba(0, 240, 255, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.primary-cta:hover:not(:disabled) {
+  box-shadow: 0 16px 40px rgba(0, 240, 255, 0.5);
+}
+
+/* Showcase Dialogs & Directory Cards Polish */
+.showcase-dialog {
+  background: linear-gradient(160deg, rgba(9, 20, 42, 0.96), rgba(4, 10, 24, 0.98));
+  border-color: rgba(56, 189, 248, 0.35);
+  box-shadow: 0 34px 90px rgba(0, 0, 0, 0.72), 0 0 40px rgba(0, 240, 255, 0.12);
+}
+
+.dir-card {
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+}
+
+.dir-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--card-accent, #00f0ff), transparent);
+  opacity: 0.85;
+  z-index: 3;
+}
+
+.dir-card:hover {
+  transform: translateY(-4px);
+  border-color: var(--card-accent, var(--cyan));
+  box-shadow: 0 20px 44px rgba(0, 0, 0, 0.55), 0 0 24px color-mix(in srgb, var(--card-accent, #00f0ff) 25%, transparent);
+}
+
+.dir-card-thumb img {
+  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dir-card:hover .dir-card-thumb img {
+  transform: scale(1.06);
+}
