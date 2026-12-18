@@ -6,14 +6,14 @@ export class AudioManager {
     this.timer = null;
     this.on = false;
 
-    // Lush minor-9th ambient cyber-architectural harmonic scale (A minor 9)
+    // Dark Mr. Robot / Watch Dogs tactical minor ambient progression (D minor dark pulse)
     this.chords = [
-      [110.0, 164.81, 220.0, 261.63, 329.63], // Am9
-      [87.31, 130.81, 174.61, 220.0, 261.63], // Fmaj7
-      [130.81, 196.0, 246.94, 293.66, 392.0], // Cmaj9
-      [98.0, 146.83, 196.0, 246.94, 293.66],  // G6
+      [73.42, 110.0, 146.83, 174.61], // Dm
+      [65.41, 98.0, 130.81, 155.56],  // Cm
+      [58.27, 87.31, 116.54, 146.83], // Bbmaj7
+      [55.0, 82.41, 110.0, 138.59],   // A7 dark
     ];
-    this.arpNotes = [220, 261.63, 329.63, 392.0, 440.0, 392.0, 329.63, 293.66];
+    this.pulseNotes = [146.83, 146.83, 174.61, 146.83, 130.81, 146.83, 164.81, 146.83];
     this.chordIndex = 0;
 
     this.button = document.querySelector('#audioToggle');
@@ -29,8 +29,8 @@ export class AudioManager {
     this.ctx = new AudioCtx();
     this.filter = this.ctx.createBiquadFilter();
     this.filter.type = 'lowpass';
-    this.filter.frequency.value = 1400;
-    this.filter.Q.value = 0.7;
+    this.filter.frequency.value = 680;
+    this.filter.Q.value = 1.4;
 
     this.master = this.ctx.createGain();
     this.master.gain.value = 0.22;
@@ -41,11 +41,11 @@ export class AudioManager {
     freqs.forEach((f, idx) => {
       const osc = this.ctx.createOscillator();
       const env = this.ctx.createGain();
-      osc.type = idx === 0 ? 'sine' : 'triangle';
+      osc.type = idx === 0 ? 'sawtooth' : 'triangle';
       osc.frequency.setValueAtTime(f, start);
-      const peak = idx === 0 ? 0.08 : 0.028;
+      const peak = idx === 0 ? 0.065 : 0.024;
       env.gain.setValueAtTime(0.0001, start);
-      env.gain.linearRampToValueAtTime(peak, start + 0.85);
+      env.gain.linearRampToValueAtTime(peak, start + 0.9);
       env.gain.exponentialRampToValueAtTime(0.0001, start + dur);
       osc.connect(env).connect(this.filter);
       osc.start(start);
@@ -53,38 +53,38 @@ export class AudioManager {
     });
   }
 
-  playTone(freq, start, duration, type = 'sine', volume = 0.04, dest = null) {
+  playTone(freq, start, duration, type = 'triangle', volume = 0.035, dest = null) {
     if (!this.ctx) return;
     const osc = this.ctx.createOscillator();
     const env = this.ctx.createGain();
     osc.type = type;
     osc.frequency.setValueAtTime(freq, start);
     env.gain.setValueAtTime(0.0001, start);
-    env.gain.exponentialRampToValueAtTime(volume, start + 0.015);
+    env.gain.exponentialRampToValueAtTime(volume, start + 0.008);
     env.gain.exponentialRampToValueAtTime(0.0001, start + duration);
     osc.connect(env).connect(dest || this.filter);
     osc.start(start);
-    osc.stop(start + duration + 0.04);
+    osc.stop(start + duration + 0.03);
   }
 
   scheduleBar() {
     if (!this.on || !this.ctx) return;
-    const start = this.ctx.currentTime + 0.06;
+    const start = this.ctx.currentTime + 0.05;
     const chord = this.chords[this.chordIndex % this.chords.length];
     this.chordIndex += 1;
 
-    this.playPad(chord, start, 3.6);
-    this.arpNotes.forEach((n, i) => {
-      this.playTone(n * 2, start + i * 0.42, 0.36, 'sine', 0.018);
+    this.playPad(chord, start, 3.8);
+    this.pulseNotes.forEach((n, i) => {
+      this.playTone(n, start + i * 0.44, 0.22, 'sawtooth', 0.014);
     });
   }
 
-  // Tactile UI SFX (silent if audio is muted)
+  // Crisp tactical terminal SFX
   playDiscover() {
     if (!this.on || !this.ctx) return;
     const t = this.ctx.currentTime + 0.01;
-    [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
-      this.playTone(freq, t + i * 0.065, 0.35, 'triangle', 0.05, this.master);
+    [440, 587.33, 880].forEach((freq, i) => {
+      this.playTone(freq, t + i * 0.055, 0.18, 'square', 0.022, this.master);
     });
   }
 
@@ -93,21 +93,21 @@ export class AudioManager {
     const t = this.ctx.currentTime + 0.01;
     const osc = this.ctx.createOscillator();
     const env = this.ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(220, t);
-    osc.frequency.exponentialRampToValueAtTime(880, t + 0.28);
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(160, t);
+    osc.frequency.exponentialRampToValueAtTime(640, t + 0.22);
     env.gain.setValueAtTime(0.0001, t);
-    env.gain.exponentialRampToValueAtTime(0.065, t + 0.06);
-    env.gain.exponentialRampToValueAtTime(0.0001, t + 0.32);
+    env.gain.exponentialRampToValueAtTime(0.05, t + 0.04);
+    env.gain.exponentialRampToValueAtTime(0.0001, t + 0.26);
     osc.connect(env).connect(this.master);
     osc.start(t);
-    osc.stop(t + 0.36);
+    osc.stop(t + 0.28);
   }
 
   playClick() {
     if (!this.on || !this.ctx) return;
-    const t = this.ctx.currentTime + 0.005;
-    this.playTone(740, t, 0.06, 'sine', 0.035, this.master);
+    const t = this.ctx.currentTime + 0.004;
+    this.playTone(980, t, 0.035, 'square', 0.02, this.master);
   }
 
   async startMusic() {
@@ -123,7 +123,7 @@ export class AudioManager {
 
     this.on = true;
     this.scheduleBar();
-    this.timer = setInterval(() => this.scheduleBar(), 3400);
+    this.timer = setInterval(() => this.scheduleBar(), 3600);
     this.syncButton(true);
     return true;
   }

@@ -4,7 +4,6 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import soldierAsset from '../assets/soldier.glb?url';
 import asphaltColor from '../assets/pbr/asphalt-color.jpg';
 import asphaltNormal from '../assets/pbr/asphalt-normal.jpg';
-import asphaltRoughness from '../assets/pbr/asphalt-roughness.jpg';
 
 export class AssetManager {
   constructor(renderer, highQuality = true) {
@@ -16,6 +15,7 @@ export class AssetManager {
     this.geometries = new Map();
     this.modelCache = new Map();
     this.materials = {};
+    this.terminalScreens = [];
 
     this.initMaterials();
   }
@@ -53,7 +53,59 @@ export class AssetManager {
     return texture;
   }
 
-  createArchitecturalTileTexture(baseHex, lineHex, tiles = 8, repeat = 16) {
+  createWetPuddleRoughnessTexture(repeat = 14) {
+    // Procedural rain-slicked puddle roughness map: dark low-roughness puddles (0.05) surrounded by damp tarmac (0.68)
+    const size = 512;
+    const c = document.createElement('canvas');
+    c.width = c.height = size;
+    const ctx = c.getContext('2d');
+
+    ctx.fillStyle = 'rgb(168, 168, 168)';
+    ctx.fillRect(0, 0, size, size);
+
+    // Damp asphalt grain
+    for (let i = 0; i < 6500; i++) {
+      const x = (i * 73) % size;
+      const y = (i * 197 + Math.floor(i / 7) * 19) % size;
+      const v = 128 + ((i * 31) % 68);
+      ctx.fillStyle = `rgb(${v},${v},${v})`;
+      ctx.fillRect(x, y, 2, 2);
+    }
+
+    // Organic mirror-wet rain puddles (very low roughness = sharp reflections!)
+    const puddles = [
+      [110, 120, 78, 52],
+      [340, 165, 96, 60],
+      [210, 355, 110, 68],
+      [420, 410, 72, 48],
+      [75, 430, 64, 42],
+      [295, 65, 58, 36],
+    ];
+    for (const [px, py, rx, ry] of puddles) {
+      const grad = ctx.createRadialGradient(px, py, 6, px, py, Math.max(rx, ry));
+      grad.addColorStop(0, 'rgb(12, 12, 12)');
+      grad.addColorStop(0.55, 'rgb(28, 28, 28)');
+      grad.addColorStop(0.85, 'rgb(115, 115, 115)');
+      grad.addColorStop(1, 'rgba(168, 168, 168, 0)');
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.scale(1, ry / rx);
+      ctx.translate(-px, -py);
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(px, py, rx, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(repeat, repeat);
+    t.anisotropy = Math.min(this.renderer.capabilities.getMaxAnisotropy(), 8);
+    return t;
+  }
+
+  createBrutalistConcreteTexture(baseHex, seamHex, tiles = 6, repeat = 18) {
     const size = 512;
     const c = document.createElement('canvas');
     c.width = c.height = size;
@@ -62,18 +114,26 @@ export class AssetManager {
     ctx.fillStyle = baseHex;
     ctx.fillRect(0, 0, size, size);
 
-    // Subtle stone grain
     const step = size / tiles;
     for (let y = 0; y < tiles; y++) {
       for (let x = 0; x < tiles; x++) {
-        const shade = ((x * 37 + y * 91) % 7) - 3;
-        ctx.fillStyle = shade > 0 ? `rgba(255,255,255,${shade * 0.012})` : `rgba(0,0,0,${-shade * 0.018})`;
+        const shade = ((x * 41 + y * 83) % 9) - 4;
+        ctx.fillStyle =
+          shade > 0 ? `rgba(255,255,255,${shade * 0.008})` : `rgba(0,0,0,${-shade * 0.016})`;
         ctx.fillRect(x * step, y * step, step, step);
       }
     }
 
-    // Crisp architectural grout lines
-    ctx.strokeStyle = lineHex;
+    // Subtle weathered concrete aggregate noise
+    for (let i = 0; i < 4200; i++) {
+      const x = (i * 89) % size;
+      const y = (i * 151) % size;
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.025)' : 'rgba(0,0,0,0.05)';
+      ctx.fillRect(x, y, 2, 2);
+    }
+
+    // Expansion joint seams
+    ctx.strokeStyle = seamHex;
     ctx.lineWidth = 2;
     for (let i = 0; i <= tiles; i++) {
       const p = i * step;
@@ -97,51 +157,76 @@ export class AssetManager {
   }
 
   createHoloSignTexture(title, subtitle, accentHex, indexText = '') {
+    // Authentic Watch Dogs / Tactical OSINT target bracket HUD plaque (sharp, matte carbon, CRT scanlines)
     const c = document.createElement('canvas');
     c.width = 1024;
-    c.height = 280;
+    c.height = 256;
     const ctx = c.getContext('2d');
 
-    ctx.clearRect(0, 0, 1024, 280);
+    ctx.clearRect(0, 0, 1024, 256);
 
-    // Frosted dark cyber-glass panel
-    const grad = ctx.createLinearGradient(0, 0, 1024, 280);
-    grad.addColorStop(0, 'rgba(6, 15, 30, 0.90)');
-    grad.addColorStop(1, 'rgba(11, 24, 46, 0.84)');
-    ctx.fillStyle = grad;
-    this.roundRect(ctx, 16, 16, 992, 248, 22);
-    ctx.fill();
+    // Matte dark carbon terminal panel
+    ctx.fillStyle = 'rgba(6, 10, 12, 0.93)';
+    ctx.fillRect(20, 20, 984, 216);
 
-    // Accent glowing border
-    ctx.strokeStyle = accentHex;
-    ctx.lineWidth = 6;
-    this.roundRect(ctx, 16, 16, 992, 248, 22);
-    ctx.stroke();
-
-    // Top accent energy bar
-    ctx.fillStyle = accentHex;
-    ctx.fillRect(52, 16, 220, 8);
-
-    // Index badge
-    if (indexText) {
-      ctx.font = '700 42px "DM Mono", monospace';
-      ctx.fillStyle = accentHex;
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(indexText, 56, 106);
+    // Subtle CRT horizontal scanlines
+    ctx.fillStyle = 'rgba(0, 255, 102, 0.035)';
+    for (let y = 24; y < 232; y += 6) {
+      ctx.fillRect(20, y, 984, 2);
     }
 
-    // Main title
-    ctx.font = '700 66px "Space Grotesk", sans-serif';
-    ctx.fillStyle = '#f4faff';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(title, 520, 114);
+    // Hairline technical border
+    ctx.strokeStyle = 'rgba(180, 210, 195, 0.25)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(20, 20, 984, 216);
 
-    // Subtitle
-    ctx.font = '500 32px "DM Mono", monospace';
+    // Crisp tactical L-bracket corners in accent color
+    ctx.strokeStyle = accentHex;
+    ctx.lineWidth = 6;
+    const br = 34;
+    const drawCorner = (x, y, dx, dy) => {
+      ctx.beginPath();
+      ctx.moveTo(x + dx * br, y);
+      ctx.lineTo(x, y);
+      ctx.lineTo(x, y + dy * br);
+      ctx.stroke();
+    };
+    drawCorner(20, 20, 1, 1);
+    drawCorner(1004, 20, -1, 1);
+    drawCorner(20, 236, 1, -1);
+    drawCorner(1004, 236, -1, -1);
+
+    // Top-left status bar
     ctx.fillStyle = accentHex;
-    ctx.fillText(subtitle.toUpperCase(), 520, 198);
+    ctx.fillRect(42, 42, 12, 12);
+    ctx.font = '600 24px "DM Mono", monospace';
+    ctx.fillStyle = accentHex;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`NODE_${indexText || 'HQ'} // ONLINE`, 66, 49);
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = 'rgba(180, 205, 195, 0.72)';
+    ctx.fillText('[ PRESS E TO INSPECT ]', 980, 49);
+
+    // Divider line
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(42, 74);
+    ctx.lineTo(982, 74);
+    ctx.stroke();
+
+    // Main title
+    ctx.font = '700 62px "Space Grotesk", sans-serif';
+    ctx.fillStyle = '#eef5f1';
+    ctx.textAlign = 'left';
+    ctx.fillText(title, 44, 140);
+
+    // Technical protocol footer
+    ctx.font = '500 28px "DM Mono", monospace';
+    ctx.fillStyle = accentHex;
+    ctx.fillText(`> STACK: ${subtitle.toUpperCase()}`, 44, 200);
 
     const t = new THREE.CanvasTexture(c);
     t.colorSpace = THREE.SRGBColorSpace;
@@ -155,24 +240,26 @@ export class AssetManager {
     c.height = 192;
     const ctx = c.getContext('2d');
 
-    ctx.fillStyle = 'rgba(5, 12, 26, 0.94)';
-    this.roundRect(ctx, 8, 8, 1008, 176, 14);
-    ctx.fill();
+    ctx.fillStyle = 'rgba(5, 8, 10, 0.96)';
+    ctx.fillRect(8, 8, 1008, 176);
 
     ctx.strokeStyle = accentHex;
-    ctx.lineWidth = 6;
-    this.roundRect(ctx, 8, 8, 1008, 176, 14);
-    ctx.stroke();
+    ctx.lineWidth = 4;
+    ctx.strokeRect(8, 8, 1008, 176);
 
-    ctx.font = '700 62px "Space Grotesk", sans-serif';
-    ctx.fillStyle = '#ffffff';
+    // Left accent stripe
+    ctx.fillStyle = accentHex;
+    ctx.fillRect(8, 8, 14, 176);
+
+    ctx.font = '700 54px "DM Mono", monospace';
+    ctx.fillStyle = '#edf5f0';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(title, 512, 74);
+    ctx.fillText(title, 518, 72);
 
-    ctx.font = '500 28px "DM Mono", monospace';
+    ctx.font = '500 25px "DM Mono", monospace';
     ctx.fillStyle = accentHex;
-    ctx.fillText(subtitle, 512, 138);
+    ctx.fillText(`// ${subtitle}`, 518, 134);
 
     const t = new THREE.CanvasTexture(c);
     t.colorSpace = THREE.SRGBColorSpace;
@@ -180,81 +267,183 @@ export class AssetManager {
     return t;
   }
 
-  roundRect(ctx, x, y, w, h, r) {
-    ctx.beginPath();
-    ctx.moveTo(x + r, y);
-    ctx.lineTo(x + w - r, y);
-    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
-    ctx.lineTo(x + w, y + h - r);
-    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-    ctx.lineTo(x + r, y + h);
-    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
-    ctx.lineTo(x, y + r);
-    ctx.quadraticCurveTo(x, y, x + r, y);
-    ctx.closePath();
+  createLiveTerminalTexture(headerText, accentHex = '#00ff66') {
+    const c = document.createElement('canvas');
+    c.width = 512;
+    c.height = 320;
+    const ctx = c.getContext('2d');
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+
+    const logLines = [
+      'root@citadel:~# wg show wg0',
+      '  interface: wg0 | listening port: 51820',
+      '  peer: 10.88.0.2/32  handshake: 4s ago',
+      'root@citadel:~# virsh list --all',
+      '  1  kali-pentest-lab   running  (10.66.66.10)',
+      'root@citadel:~# ./chronoweave --bench wal',
+      '  [OK] fsync WAL: 0.42ms | FAISS HNSW: 0.991',
+      'root@citadel:~# iverilog ArchElab_RISC-TO.v',
+      '  [OK] ALU_4bit + ControlUnit verified',
+      'root@citadel:~# ipcs -m -s',
+      '  [OK] System V SHM/SEM zero deadlocks',
+      'root@citadel:~# lsblk -o NAME,SIZE,MOUNTPOINT',
+      '  nvme0n1p3  371.2G  /run/media/XOS [ACTIVE]',
+      'root@citadel:~# ss -tulpn | grep 8443',
+      '  LISTEN  0.0.0.0:8443  vaultcloud-api',
+      'root@citadel:~# git status --short',
+      '  [CLEAN] 11 public repos verified @antofallea',
+    ];
+
+    const screen = { canvas: c, ctx, tex, headerText, accentHex, logLines, offset: 0, accum: 0 };
+    this.redrawTerminalScreen(screen);
+    this.terminalScreens.push(screen);
+    return tex;
+  }
+
+  redrawTerminalScreen(s) {
+    const { ctx, canvas, headerText, accentHex, logLines, offset } = s;
+    ctx.fillStyle = '#040806';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // CRT scanlines
+    ctx.fillStyle = 'rgba(0, 255, 102, 0.04)';
+    for (let y = 0; y < canvas.height; y += 4) {
+      ctx.fillRect(0, y, canvas.width, 1);
+    }
+
+    // Header bar
+    ctx.fillStyle = 'rgba(0, 255, 102, 0.14)';
+    ctx.fillRect(0, 0, canvas.width, 34);
+    ctx.strokeStyle = accentHex;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(2, 2, canvas.width - 4, canvas.height - 4);
+
+    ctx.font = '700 15px "DM Mono", monospace';
+    ctx.fillStyle = accentHex;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`● ${headerText}`, 14, 18);
+
+    ctx.font = '500 13.5px "DM Mono", monospace';
+    for (let i = 0; i < 11; i++) {
+      const line = logLines[(offset + i) % logLines.length];
+      ctx.fillStyle = line.startsWith('root@')
+        ? '#e2f5e8'
+        : line.includes('[OK]') || line.includes('[CLEAN]')
+          ? accentHex
+          : '#7fa890';
+      ctx.fillText(line, 14, 54 + i * 23);
+    }
+
+    s.tex.needsUpdate = true;
+  }
+
+  updateTerminals(delta) {
+    for (const s of this.terminalScreens) {
+      s.accum += delta;
+      if (s.accum >= 0.85) {
+        s.accum = 0;
+        s.offset = (s.offset + 1) % s.logLines.length;
+        this.redrawTerminalScreen(s);
+      }
+    }
   }
 
   initMaterials() {
-    const tileGround = this.createArchitecturalTileTexture('#0c1729', '#162945', 8, 22);
-    const tilePlaza = this.createArchitecturalTileTexture('#122238', '#223e61', 6, 8);
+    const wetRoughness = this.createWetPuddleRoughnessTexture(18);
+    const roadWetRoughness = this.createWetPuddleRoughnessTexture(14);
+    const concreteGround = this.createBrutalistConcreteTexture('#0f1417', '#1a2228', 6, 24);
+    const concretePlaza = this.createBrutalistConcreteTexture('#141b20', '#243038', 6, 8);
 
     this.materials = {
       ground: new THREE.MeshStandardMaterial({
-        color: '#b8d4ee',
-        map: tileGround,
-        roughness: 0.72,
-        metalness: 0.14,
+        color: '#8899a4',
+        map: concreteGround,
+        roughnessMap: wetRoughness,
+        roughness: 0.92,
+        metalness: 0.22,
       }),
       plaza: new THREE.MeshStandardMaterial({
-        color: '#c9e0f5',
-        map: tilePlaza,
-        roughness: 0.45,
-        metalness: 0.28,
+        color: '#9db0bc',
+        map: concretePlaza,
+        roughnessMap: roadWetRoughness,
+        roughness: 0.78,
+        metalness: 0.34,
       }),
       sidewalk: new THREE.MeshStandardMaterial({
-        color: '#1b2d45',
-        roughness: 0.62,
-        metalness: 0.20,
+        color: '#192126',
+        roughnessMap: wetRoughness,
+        roughness: 0.85,
+        metalness: 0.18,
       }),
       curb: new THREE.MeshStandardMaterial({
-        color: '#4f647d',
-        roughness: 0.48,
-        metalness: 0.45,
+        color: '#343f46',
+        roughness: 0.62,
+        metalness: 0.35,
       }),
       asphalt: new THREE.MeshStandardMaterial({
-        color: '#223247',
-        roughness: 0.64,
-        metalness: 0.15,
+        color: '#20262b',
+        roughness: 0.88,
+        metalness: 0.28,
         map: this.surfaceTexture(asphaltColor, 14, 14, true),
         normalMap: this.highQuality ? this.surfaceTexture(asphaltNormal, 14, 14) : null,
-        roughnessMap: this.highQuality ? this.surfaceTexture(asphaltRoughness, 14, 14) : null,
-        normalScale: new THREE.Vector2(0.35, 0.35),
+        roughnessMap: roadWetRoughness,
+        normalScale: new THREE.Vector2(0.42, 0.42),
       }),
       lanePaint: new THREE.MeshStandardMaterial({
-        color: '#d9f6ff',
-        emissive: '#38bdf8',
-        emissiveIntensity: 0.45,
-        roughness: 0.4,
+        color: '#c9a24b',
+        emissive: '#3d2a08',
+        emissiveIntensity: 0.25,
+        roughness: 0.55,
+      }),
+      neonGreen: new THREE.MeshStandardMaterial({
+        color: '#00ff66',
+        emissive: '#00ff66',
+        emissiveIntensity: 1.9,
+        roughness: 0.22,
+      }),
+      neonAmber: new THREE.MeshStandardMaterial({
+        color: '#ff9e2c',
+        emissive: '#ff9e2c',
+        emissiveIntensity: 1.85,
+        roughness: 0.25,
       }),
       neonCyan: new THREE.MeshStandardMaterial({
-        color: '#00f0ff',
-        emissive: '#00f0ff',
-        emissiveIntensity: 2.2,
-        roughness: 0.2,
+        color: '#22d3aa',
+        emissive: '#22d3aa',
+        emissiveIntensity: 1.65,
+        roughness: 0.22,
       }),
-      neonPink: new THREE.MeshStandardMaterial({
-        color: '#ff2e97',
-        emissive: '#ff2e97',
-        emissiveIntensity: 2.2,
-        roughness: 0.2,
-      }),
-      neonGold: new THREE.MeshStandardMaterial({
-        color: '#ffb84d',
-        emissive: '#ffb84d',
-        emissiveIntensity: 2.0,
-        roughness: 0.2,
+      darkSteel: new THREE.MeshStandardMaterial({
+        color: '#13191e',
+        roughness: 0.34,
+        metalness: 0.85,
       }),
     };
+  }
+
+  regradeModelMaterial(mat) {
+    // Strip cheesy hot-pink / magenta / neon-purple AI slop from imported GLBs into realistic dark steel + phosphor green/amber
+    if (!mat) return;
+    mat.envMapIntensity = 1.05;
+    if (mat.emissive && (mat.emissive.r + mat.emissive.g + mat.emissive.b) > 0.05) {
+      const hsl = {};
+      mat.emissive.getHSL(hsl);
+      // Convert hot pink / magenta / purple hues (0.72..0.99) into crisp phosphor terminal green or amber
+      if (hsl.h > 0.70 || hsl.h < 0.04) {
+        mat.emissive.set('#00e65b');
+        if (mat.color) mat.color.set('#00e65b');
+        mat.emissiveIntensity = Math.min(mat.emissiveIntensity || 1.2, 1.45);
+      } else if (hsl.h >= 0.48 && hsl.h <= 0.62) {
+        // Tone down garish neon cyan into realistic cool tactical teal
+        mat.emissive.set('#18c89e');
+        if (mat.color) mat.color.set('#18c89e');
+        mat.emissiveIntensity = Math.min(mat.emissiveIntensity || 1.2, 1.35);
+      } else {
+        mat.emissiveIntensity = Math.min(mat.emissiveIntensity || 1.2, 1.5);
+      }
+    }
   }
 
   loadModel(url) {
@@ -267,8 +456,10 @@ export class AssetManager {
               if (node.isMesh) {
                 node.castShadow = this.highQuality;
                 node.receiveShadow = this.highQuality;
-                if (node.material) {
-                  node.material.envMapIntensity = 1.15;
+                if (Array.isArray(node.material)) {
+                  node.material.forEach((m) => this.regradeModelMaterial(m));
+                } else {
+                  this.regradeModelMaterial(node.material);
                 }
               }
             });
