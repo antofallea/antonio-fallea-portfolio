@@ -18,58 +18,55 @@
 
 <p align="center">
   <a href="https://antoniofallea.pages.dev">
-    <img src="public/renders/render_hero_citadel.png" alt="Antonio Fallea Digital Citadel — Click to Explore Live 3D World" width="95%" />
+    <img src="public/renders/render_hero_citadel.png" alt="Antonio Fallea ROOT_CITADEL — Click to Explore Live 3D World" width="95%" />
   </a>
   <br/>
   <strong><a href="https://antoniofallea.pages.dev">Explore the Live Interactive 3D World → antoniofallea.pages.dev</a></strong>
 </p>
 
-An interactive third-person 3D architectural portfolio world built with **Three.js**, **custom GLSL shaders**, **Vite**, and **Blender 4.5 LTS** (19 custom sculpted PBR `.glb` models + 2 procedural animated cyber-monuments + 12 studio renders). Every pavilion in the metropolis represents one of Antonio Fallea's **11 public open-source repositories** on GitHub (`@antofallea`).
+An interactive third-person 3D cyber-noir engineering portfolio built with **Three.js**, **custom GLSL shaders**, **Vite**, and **Blender 4.5 LTS**. The main metropolis focuses exclusively on Antonio Fallea's **6 pinned flagship repositories** on GitHub (`@antofallea`), while university coursework and earlier projects live in a discreet, collapsed **Academic Archive Vault (`/var/archive/unito`)** — also hidden in-world at `SEC-99`.
 
 ---
 
-## Studio Showcase Gallery
+## Pinned Flagship Studio Gallery
 
-| VaultCloud Monument | CyberDeck Pentest OS Monument |
+| NEXUS AI Router Core | ChronoWeave Helix Pavilion |
 | :---: | :---: |
-| ![VaultCloud Pavilion](public/renders/render_vaultcloud.png) | ![CyberDeck Pavilion](public/renders/render_cyberdeck.png) |
+| ![NEXUS AI Monument](public/renders/render_nexus_ai.png) | ![ChronoWeave Pavilion](public/renders/render_chronoweave.png) |
 
-| ChronoWeave Helix Pavilion | Digital Citadel World Observatory |
+| Relational Identity Structure Lab | VaultCloud VPN Monument |
 | :---: | :---: |
-| ![ChronoWeave Pavilion](public/renders/render_chronoweave.png) | ![Portfolio World](public/renders/render_portfolio_world.png) |
+| ![RIS Pavilion](public/renders/render_ris.png) | ![VaultCloud Pavilion](public/renders/render_vaultcloud.png) |
+
+| CyberDeck Pentest OS Monument | ROOT_CITADEL World Observatory |
+| :---: | :---: |
+| ![CyberDeck Pavilion](public/renders/render_cyberdeck.png) | ![Portfolio World](public/renders/render_portfolio_world.png) |
 
 ---
 
-## Highlights
+## Highlights (v3 Cyber-Noir Overhaul)
 
-- **Bespoke 3D Architecture & Graphics Overhaul v2**:
-  - 19 custom Blender 4.5 PBR `.glb` models (`blender/build_assets.py`) + 2 procedural animated PBR monuments (**VaultCloud** & **CyberDeck Pentest OS**) framing the Central Citadel Inner Promenade.
-  - Animated GLSL cyber-aurora twilight sky shader, soft glowing radial starfield & multi-color atmospheric cyber-motes, glowing neon avenue energy rails, holographic radar sweep minimap, PMREM reflections, and ACES Filmic `UnrealBloomPass`.
-- **Studio Showcase Renders**: 12 high-resolution promotional renders (`public/renders/*.png`) powering the cinematic intro backdrop, archive directory cards, and project deep-dive modals.
-- **All 11 Public GitHub Projects Included**:
-  1. [**ChronoWeave**](https://github.com/antofallea/ChronoWeave) — Temporal & evidence-aware pluggable vector index (Python / LSH / FAISS)
-  2. [**Relational Identity Structure (RIS)**](https://github.com/antofallea/relational-identity-structure) — Entity-resolution research & reproducible benchmarks (Python)
-  3. [**RISC-TO Architecture Processor**](https://github.com/antofallea/RISC-TO-Architecture-Processor) — Custom RISC CPU hardware description (Verilog HDL)
-  4. [**Concurrent Cafeteria OS Simulation**](https://github.com/antofallea/Concurrent-Simulation-of-a-Cafeteria-Service-System-Using-System-V-IPC) — Multi-process concurrency with Unix System V IPC (C)
-  5. [**Blinkin’ Park Relational Database**](https://github.com/antofallea/DB-Linking-Park-Project) — Conceptual E-R, I/O optimization & PostgreSQL DDL/DML (SQL)
-  6. [**OraPerOra (TWEB)**](https://github.com/antofallea/TWEB-project) — Neighborhood Digital Time Bank (Java Spring Boot + React 19 / TypeScript)
-  7. [**RAM Ricambi Pro (Vue 3 + Vuex 4)**](https://github.com/antofallea/VueWebSite-With-Vuex-Integration) — Enterprise B2B/B2C automotive parts storefront with modular Vuex 4 store, quick-order matrix, promo codes & VAT checkout
-  8. [**ELO Clan War Discord Bot System**](https://github.com/antofallea/ELO-Clan-War-Discord-BOT-System) — Competitive matchmaking, ELO seasons & voice queues (Node.js / Discord.js v14 / SQLite)
-  9. [**Antonio Fallea 3D Portfolio World**](https://github.com/antofallea/antonio-fallea-portfolio) — Meta WebGL + Blender showcase observatory
-  10. [**VaultCloud**](https://github.com/antofallea/vaultcloud) — Self-hosted personal cloud with dynamic Linux disk selector, WireGuard VPN QR provisioning, FastAPI/Argon2/JWT, Mobile PWA & Flutter Android/iOS app
-  11. [**CyberDeck Pentest OS**](https://github.com/antofallea/cyberdeck-pentest-os) — Modular Ubuntu ethical hacking workstation with automated Kali Linux KVM/QEMU lab, 3D Matrix wallpaper engine & GNOME Shell 50 HUD
-- **Polished WebGL & UX**:
-  - PMREM studio reflections, ACES Filmic tone mapping, `UnrealBloomPass` + `OutputPass`, soft shadows, adaptive `HIGH` / `ECO` quality toggle.
-  - Third-person exploration (`WASD` / Arrows + `Shift` sprint), smooth drag-to-orbit camera, raycast click-to-travel, interactive warp radar minimap, filterable project archive (`M` / `Tab`), bilingual **EN / IT** switcher, and Web Audio procedural synth ambience + SFX.
+- **Focused Pinned Flagships Only (6 Monuments in 3D World & Main Radar)**:
+  1. [**NEXUS AI**](https://github.com/antofallea/nexus-ai) (`v1.0.0-rc.2`) — Budget-aware AI inference gateway & Rust/Python constrained router with ChronoWeave CORTEX, PyTorch FORGE, gRPC/MCP & reproducible CPU/GPU papers (`−59.8%` tokens, `256 → 16` GPU coalescing)
+  2. [**ChronoWeave**](https://github.com/antofallea/ChronoWeave) (`v0.3.1` · **Forked on GitHub** · **Merged in `TensorBlock/awesome-mcp-servers` #10868**) — Zero-dependency temporal & evidence-aware vector index, stdio MCP server, LangChain retriever & live playground (`0.979 trusted@1`, `0.057 ms p50`)
+  3. [**Relational Identity Structure (RIS)**](https://github.com/antofallea/relational-identity-structure) — Audited entity-resolution research prototype & paper (`0.991 F1` on `DBLP-ACM`, streaming merge benchmarks)
+  4. [**VaultCloud**](https://github.com/antofallea/vaultcloud) (`v1.0.0`) — Self-hosted personal cloud with live `lsblk` disk switching, WireGuard X25519 QR VPN, Prometheus/Grafana (`571 req/s`, `30.7 ms p50`), GHCR Docker, PWA & Flutter app
+  5. [**CyberDeck Pentest OS**](https://github.com/antofallea/cyberdeck-pentest-os) (`v1.0.0`) — Modular Ubuntu offensive security workstation with automated Kali Linux KVM/QEMU lab (`10.66.66.0/24`), 3D Matrix wallpaper v3 & GNOME Shell 50 HUD
+  6. [**ROOT_CITADEL**](https://github.com/antofallea/antonio-fallea-portfolio) — This Three.js + GLSL + Blender 4.5 PBR interactive 3D metropolis
+- **Hidden Academic & Legacy Archive Vault (`/var/archive/unito`)**:
+  - University projects (`RISC-TO Verilog CPU`, `System V IPC Cafeteria OS`, `Blinkin' Park PostgreSQL DB`, `OraPerOra TWEB`, `RAM Ricambi Vue 3/Vuex 4`, `ELO Clan War Bot`) are cleanly separated from the pinned flagships inside a discreet collapsible drawer and a secluded NW in-world bunker (`SEC-99`).
+- **Graphics & Visual Fidelity v3**:
+  - Custom GLSL **animated rain-ripple wet puddles**, dual-layer stormy night sky with distant sheet-lightning, nocturnal rainfall streaks, drifting volumetric steam/mist wisps, sodium-amber streetlight cones, blinking tower aviation beacons, live scrolling CRT Linux terminals, and ACES Filmic `UnrealBloomPass` + 35mm split-tone film grading.
+  - Non-blocking live GitHub API hydration keeping fork & star traction badges up to date.
 
 ## Controls
 
-- `W A S D` / Arrow keys — Move Antonio
+- `W A S D` / Arrow keys — Move
 - `Shift` — Sprint
-- `E` — Inspect nearby pavilion
-- `M` or `Tab` — Toggle Full Public Projects Archive
+- `E` — Inspect nearby monument or terminal
+- `M` or `Tab` — Toggle Pinned Flagships Showcase
 - Drag mouse / touch — Orbit camera (Scroll to zoom)
-- Click any 3D pavilion or radar pin — Walk / Warp directly there
+- Click any 3D monument or radar beacon — Walk / Warp directly there
 
 ## Development
 
@@ -83,10 +80,4 @@ Production build:
 ```bash
 npm run build
 npm run preview
-```
-
-Regenerate all 19 Blender 4.5 `.glb` models & 10 Cycles studio renders:
-
-```bash
-blender --background --python blender/build_assets.py
 ```

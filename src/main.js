@@ -5,10 +5,17 @@ import { Environment } from './world/Environment.js';
 import { CityBuilder } from './world/CityBuilder.js';
 import { Player } from './entities/Player.js';
 import { UIManager } from './ui/UIManager.js';
-import { PROJECTS, DISTRICTS, INFO_PLACE } from './data/portfolioData.js';
+import {
+  PINNED_PROJECTS,
+  ARCHIVE_PROJECTS,
+  DISTRICTS,
+  INFO_PLACE,
+  ARCHIVE_VAULT_PLACE,
+  hydrateLiveGitHubStats,
+} from './data/portfolioData.js';
 import './style.css';
 
-// Clean, intuitive Quality Mode (High on Desktop by default, Eco on Mobile)
+// Ultra quality on Desktop by default, Eco on narrow mobile screens
 const isMobile = window.innerWidth < 780;
 const savedQuality = localStorage.getItem('citadelQuality');
 const highQuality = savedQuality ? savedQuality === 'high' : !isMobile;
@@ -34,8 +41,10 @@ const ui = new UIManager({
   city,
   camera: engine.camera,
   audio,
-  projects: PROJECTS,
+  projects: PINNED_PROJECTS,
+  archiveProjects: ARCHIVE_PROJECTS,
   infoPlace: INFO_PLACE,
+  archiveVaultPlace: ARCHIVE_VAULT_PLACE,
   districts: DISTRICTS,
   highQuality,
   onToggleQuality: () => {
@@ -44,7 +53,7 @@ const ui = new UIManager({
   },
 });
 
-// Start real-time loop right away so the sky & plaza animate smoothly while GLBs stream in
+// Start real-time loop immediately so the storm sky & rain animate smoothly while assets mount
 engine.addUpdateCallback((delta, time) => {
   environment.update(delta, time);
   player.update(delta);
@@ -53,9 +62,14 @@ engine.addUpdateCallback((delta, time) => {
 });
 engine.start();
 
-// Build all 19 sculpted Blender 4.5 GLB landmarks, towers & living traffic
+// Hydrate live GitHub stars/forks without blocking startup
+hydrateLiveGitHubStats().then((updated) => {
+  if (updated) ui.refreshLiveStats();
+});
+
+// Mount the 6 pinned flagship monuments + WHOAMI + secluded NW archive bunker
 city
-  .build(PROJECTS, INFO_PLACE, (pct) => ui.setLoadingProgress(pct))
+  .build(PINNED_PROJECTS, INFO_PLACE, ARCHIVE_VAULT_PLACE, (pct) => ui.setLoadingProgress(pct))
   .catch((err) => {
     console.error('Failed to initialize Citadel 3D world:', err);
     ui.setLoadingProgress(100);

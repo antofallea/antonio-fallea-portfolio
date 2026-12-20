@@ -1,14 +1,30 @@
 import * as THREE from 'three';
 import { UI_COPY } from '../data/portfolioData.js';
 
+const FORK_SVG = `<svg class="icon-fork" viewBox="0 0 16 16" width="11" height="11" fill="currentColor" aria-hidden="true"><path d="M5 5.372v.878c0 .414.336.75.75.75h4.5a.75.75 0 0 0 .75-.75v-.878a2.25 2.25 0 1 1 1.5 0v.878a2.25 2.25 0 0 1-2.25 2.25h-1.5v2.128a2.251 2.251 0 1 1-1.5 0V8.5h-1.5A2.25 2.25 0 0 1 3.5 6.25v-.878a2.25 2.25 0 1 1 1.5 0ZM5 3.25a.75.75 0 1 0-1.5 0 .75.75 0 0 0 1.5 0Zm6.75.75a.75.75 0 1 0 0-1.5.75.75 0 0 0 0 1.5Zm-3 8.75a.75.75 0 1 0-1.5 0 .75.75 0 0 0 1.5 0Z"/></svg>`;
+
 export class UIManager {
-  constructor({ player, city, camera, audio, projects, infoPlace, districts, highQuality, onToggleQuality }) {
+  constructor({
+    player,
+    city,
+    camera,
+    audio,
+    projects,
+    archiveProjects = [],
+    infoPlace,
+    archiveVaultPlace = null,
+    districts,
+    highQuality,
+    onToggleQuality,
+  }) {
     this.player = player;
     this.city = city;
     this.camera = camera;
     this.audio = audio;
     this.projects = projects;
+    this.archiveProjects = archiveProjects;
     this.infoPlace = infoPlace;
+    this.archiveVaultPlace = archiveVaultPlace;
     this.districts = districts;
     this.highQuality = highQuality;
     this.onToggleQuality = onToggleQuality;
@@ -16,6 +32,7 @@ export class UIManager {
     this.lang = localStorage.getItem('portfolioLang') || 'en';
     this.visited = new Set();
     this.activeFilter = 'all';
+    this.archiveExpanded = false;
     this.activeDialogProject = null;
     this.nearbyPlace = null;
     this.currentDistrict = null;
@@ -51,6 +68,11 @@ export class UIManager {
     this.directoryDialog = document.querySelector('#directoryDialog');
     this.infoDialog = document.querySelector('#infoDialog');
     this.directoryGrid = document.querySelector('#directoryGrid');
+    this.archiveList = document.querySelector('#archiveList');
+    this.archiveVaultToggle = document.querySelector('#archiveVaultToggle');
+    this.archiveVaultDrawer = document.querySelector('#archiveVaultDrawer');
+    this.archiveTogglePrefix = document.querySelector('#archiveTogglePrefix');
+    this.archiveToggleText = document.querySelector('#archiveToggleText');
     this.profileDomains = document.querySelector('#profileDomains');
     this.langToggle = document.querySelector('#langToggle');
     this.qualityToggle = document.querySelector('#qualityToggle');
@@ -62,6 +84,7 @@ export class UIManager {
     document.body.appendChild(this.districtUI);
 
     if (this.totalCount) this.totalCount.textContent = String(this.projects.length);
+    if (this.topCount) this.topCount.textContent = `0/${this.projects.length}`;
 
     this.buildMinimapPins();
     this.setupListeners();
@@ -96,8 +119,9 @@ export class UIManager {
 
     const toPct = (val) => `${50 + (val / 50) * 44}%`;
 
-    const allPlaces = [...this.projects, this.infoPlace];
-    allPlaces.forEach((place) => {
+    // Main radar shows ONLY the 6 pinned flagship beacons + WHOAMI (keeps archive vault discreetly hidden)
+    const visiblePlaces = [...this.projects, this.infoPlace];
+    visiblePlaces.forEach((place) => {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = `mini-pin ${place.id === 'info' ? 'info-pin' : ''}`;
@@ -105,6 +129,7 @@ export class UIManager {
       btn.style.left = toPct(place.position.x);
       btn.style.top = toPct(place.position.z);
       btn.style.background = place.colorHex;
+      btn.style.color = place.colorHex;
       btn.title = `${place.index ? `${place.index} · ` : ''}${place.short}`;
       btn.setAttribute('aria-label', `Warp to ${place.short}`);
 
@@ -114,6 +139,46 @@ export class UIManager {
       });
       this.minimapPins.appendChild(btn);
     });
+  }
+
+  refreshLiveStats() {
+    this.renderDirectoryCards();
+    if (this.projectDialog.open && this.activeDialogProject) {
+      this.populateProjectDialog(this.activeDialogProject);
+    }
+  }
+
+  setArchiveExpanded(expanded, scrollIntoView = false) {
+    this.archiveExpanded = expanded;
+    const copy = this.t();
+    if (this.archiveVaultDrawer) {
+      this.archiveVaultDrawer.hidden = !expanded;
+    }
+    if (this.archiveVaultToggle) {
+      this.archiveVaultToggle.setAttribute('aria-expanded', String(expanded));
+      this.archiveVaultToggle.classList.toggle('expanded', expanded);
+    }
+    if (this.archiveTogglePrefix) {
+      this.archiveTogglePrefix.textContent = expanded ? '[−]' : '[+]';
+    }
+    if (this.archiveToggleText) {
+      this.archiveToggleText.textContent = expanded ? copy.archiveToggleOpenLabel : copy.archiveToggleLabel;
+    }
+    if (expanded) {
+      this.renderArchiveList();
+      if (scrollIntoView) {
+        requestAnimationFrame(() => {
+          document.querySelector('#archiveVaultSection')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        });
+      }
+    }
+  }
+
+  openArchiveVault() {
+    this.enterWorld();
+    this.openDirectory();
+    this.setArchiveExpanded(true, true);
+    this.showToast(this.t().vaultToast);
   }
 
   applyLanguage() {
@@ -131,7 +196,12 @@ export class UIManager {
       }
     });
 
-    // Update Profile Domains Grid
+    if (this.archiveToggleText) {
+      this.archiveToggleText.textContent = this.archiveExpanded
+        ? copy.archiveToggleOpenLabel
+        : copy.archiveToggleLabel;
+    }
+
     if (this.profileDomains) {
       this.profileDomains.innerHTML = copy.profileDomains
         .map(
@@ -144,7 +214,6 @@ export class UIManager {
         .join('');
     }
 
-    // Refresh mission & zone text immediately on language change (even while standing near a pavilion)
     if (this.nearbyPlace && this.missionText) {
       this.missionText.textContent = `${copy.promptAction}: ${this.nearbyPlace.short}`;
     } else if (this.missionText) {
@@ -160,11 +229,20 @@ export class UIManager {
       }
     }
 
-    // Re-render directory & active modal if open
     this.renderDirectoryCards();
+    if (this.archiveExpanded) this.renderArchiveList();
     if (this.projectDialog.open && this.activeDialogProject) {
       this.populateProjectDialog(this.activeDialogProject);
     }
+  }
+
+  renderSignalPills(project, maxCount = 3) {
+    const signals = project.signals?.[this.lang] || [];
+    if (!signals.length) return '';
+    return signals
+      .slice(0, maxCount)
+      .map((s) => `<span class="sig-pill sig-${s.kind}">${s.kind === 'fork' ? FORK_SVG : ''}${s.label}</span>`)
+      .join('');
   }
 
   renderDirectoryCards() {
@@ -178,18 +256,23 @@ export class UIManager {
     this.directoryGrid.innerHTML = list
       .map((p) => {
         const isVisited = this.visited.has(p.id);
+        const hasFork = (p.stats?.forks || 0) > 0;
         return `
-          <article class="dir-card" style="--card-accent: ${p.colorHex}">
+          <article class="dir-card ${hasFork ? 'has-traction' : ''}" style="--card-accent: ${p.colorHex}">
             <div class="dir-card-thumb">
               <img src="${p.render}" alt="${p.title[this.lang]}" loading="lazy" />
               <div class="dir-card-badges">
                 <span class="dir-idx">${p.index} · ${p.primaryLang}</span>
-                ${isVisited ? `<span class="dir-explored">${copy.exploredBadge}</span>` : ''}
+                <div class="dir-badge-right">
+                  ${hasFork ? `<span class="dir-fork-pill">${FORK_SVG} ${p.stats.forks} ${p.stats.forks === 1 ? 'FORK' : 'FORKS'}</span>` : ''}
+                  ${isVisited ? `<span class="dir-explored">${copy.exploredBadge}</span>` : ''}
+                </div>
               </div>
             </div>
             <div class="dir-card-body">
               <div class="dir-card-meta">${p.type[this.lang]}</div>
               <h3>${p.title[this.lang]}</h3>
+              <div class="dir-card-signals">${this.renderSignalPills(p, 3)}</div>
               <p>${p.tagline[this.lang]}</p>
               <div class="dir-card-actions">
                 <button type="button" class="dir-btn primary" data-action="inspect" data-id="${p.id}">
@@ -203,6 +286,38 @@ export class UIManager {
           </article>
         `;
       })
+      .join('');
+  }
+
+  renderArchiveList() {
+    if (!this.archiveList) return;
+    const copy = this.t();
+    this.archiveList.innerHTML = this.archiveProjects
+      .map(
+        (p) => `
+        <article class="archive-row" style="--row-accent: ${p.colorHex}">
+          <div class="archive-row-left">
+            <span class="archive-idx">${p.index}</span>
+            <div class="archive-row-info">
+              <div class="archive-row-top">
+                <span class="archive-course">${p.courseTag[this.lang]}</span>
+                <span class="archive-lang">${p.primaryLang} · ${p.year}</span>
+              </div>
+              <h4>${p.title[this.lang]}</h4>
+              <p>${p.tagline[this.lang]}</p>
+            </div>
+          </div>
+          <div class="archive-row-actions">
+            <button type="button" class="archive-btn" data-archive-inspect="${p.id}">
+              ${copy.archiveDossier}
+            </button>
+            <a class="archive-btn subtle" href="${p.link}" target="_blank" rel="noreferrer">
+              ${copy.archiveOpenRepo} ↗
+            </a>
+          </div>
+        </article>
+      `
+      )
       .join('');
   }
 
@@ -236,6 +351,33 @@ export class UIManager {
       this.infoDialog.showModal();
     });
 
+    // Discreet archive vault entry points (bottom HUD micro-link, profile modal subtle button, drawer toggle)
+    document.querySelector('#hudArchiveTrigger')?.addEventListener('click', () => {
+      this.audio.playClick();
+      this.openArchiveVault();
+    });
+
+    document.querySelector('#profileArchiveBtn')?.addEventListener('click', () => {
+      this.audio.playClick();
+      this.infoDialog.close();
+      this.openArchiveVault();
+    });
+
+    this.archiveVaultToggle?.addEventListener('click', () => {
+      this.audio.playClick();
+      this.setArchiveExpanded(!this.archiveExpanded, !this.archiveExpanded);
+    });
+
+    this.archiveList?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-archive-inspect]');
+      if (!btn) return;
+      const proj = this.archiveProjects.find((p) => p.id === btn.dataset.archiveInspect);
+      if (!proj) return;
+      this.audio.playClick();
+      this.directoryDialog.close();
+      this.openProject(proj);
+    });
+
     this.langToggle?.addEventListener('click', () => {
       this.lang = this.lang === 'en' ? 'it' : 'en';
       localStorage.setItem('portfolioLang', this.lang);
@@ -247,7 +389,6 @@ export class UIManager {
       if (this.onToggleQuality) this.onToggleQuality();
     });
 
-    // Modal close buttons & backdrop clicks
     document.querySelector('#closeProjectDialog')?.addEventListener('click', () => this.projectDialog.close());
     document.querySelector('#closeDirectoryDialog')?.addEventListener('click', () => this.directoryDialog.close());
     document.querySelector('#closeInfoDialog')?.addEventListener('click', () => this.infoDialog.close());
@@ -258,15 +399,13 @@ export class UIManager {
       });
     });
 
-    // Warp button inside Project Modal
     document.querySelector('#dialogWarp')?.addEventListener('click', () => {
-      if (!this.activeDialogProject) return;
+      if (!this.activeDialogProject || !this.activeDialogProject.position) return;
       const target = this.activeDialogProject;
       this.projectDialog.close();
       this.warpToPlace(target, false);
     });
 
-    // Directory filter pills & card buttons (event delegation)
     document.querySelector('#directoryFilters')?.addEventListener('click', (e) => {
       const btn = e.target.closest('.filter-pill');
       if (!btn) return;
@@ -289,7 +428,6 @@ export class UIManager {
       }
     });
 
-    // Explore hotkeys & touch button
     document.querySelector('#exploreTouch')?.addEventListener('click', () => this.exploreNearby());
     window.addEventListener('keydown', (e) => {
       if (this.player.cameraIntroPhase) {
@@ -305,7 +443,6 @@ export class UIManager {
       }
     });
 
-    // Touch D-Pad
     document.querySelectorAll('[data-dir]').forEach((b) => {
       const dir = b.dataset.dir;
       const start = (e) => {
@@ -319,7 +456,6 @@ export class UIManager {
       b.addEventListener('pointercancel', end);
     });
 
-    // Canvas Drag-Orbit + Raycast Hover & Click-to-Inspect/Travel
     let dragging = false;
     let lastX = 0;
     let lastY = 0;
@@ -354,7 +490,6 @@ export class UIManager {
         return;
       }
 
-      // Hover raycast highlight on 3D pavilions
       if (e.pointerType === 'mouse') {
         const hit = this.pickClickable(e.clientX, e.clientY);
         this.canvas.classList.toggle('hovering-hub', Boolean(hit));
@@ -367,7 +502,6 @@ export class UIManager {
       dragging = false;
       this.canvas.classList.remove('dragging');
 
-      // Treat clean tap/click (< 7px drag) as 3D pavilion interaction
       if (!this.player.cameraIntroPhase && totalDrag < 7) {
         const hit = this.pickClickable(e.clientX, e.clientY);
         if (hit && hit.object.userData.targetPlace) {
@@ -389,16 +523,10 @@ export class UIManager {
   handlePavilionClick(place) {
     const dist = this.player.group.position.distanceTo(place.position);
     if (dist < 10.5) {
-      if (place.id === 'info') {
-        this.audio.playClick();
-        this.infoDialog.showModal();
-      } else {
-        this.openProject(place);
-      }
+      this.triggerPlaceInteraction(place);
       return;
     }
 
-    // Walk smoothly toward a scenic spot right in front of the clicked pavilion, then open it!
     const toPlayer = this.player.group.position.clone().sub(place.position);
     toPlayer.y = 0;
     if (toPlayer.lengthSq() < 0.01) toPlayer.set(0, 0, 1);
@@ -407,10 +535,19 @@ export class UIManager {
 
     this.audio.playClick();
     this.showToast(`→ ${place.short}`);
-    this.player.travelTo(stopPoint, () => {
-      if (place.id === 'info') this.infoDialog.showModal();
-      else this.openProject(place);
-    });
+    this.player.travelTo(stopPoint, () => this.triggerPlaceInteraction(place));
+  }
+
+  triggerPlaceInteraction(place) {
+    if (place.id === 'info') {
+      this.audio.playClick();
+      this.infoDialog.showModal();
+    } else if (place.id === 'archive_vault') {
+      this.audio.playDiscover();
+      this.openArchiveVault();
+    } else {
+      this.openProject(place);
+    }
   }
 
   warpToPlace(place, openAfter = false) {
@@ -419,8 +556,7 @@ export class UIManager {
     this.player.warpTo(place);
     this.showToast(this.t().warpedToast(place.short));
     if (openAfter) {
-      if (place.id === 'info') this.infoDialog.showModal();
-      else this.openProject(place);
+      this.triggerPlaceInteraction(place);
     }
   }
 
@@ -436,7 +572,7 @@ export class UIManager {
     this.toast.textContent = text;
     this.toast.classList.add('visible');
     if (this.toastTimer) clearTimeout(this.toastTimer);
-    this.toastTimer = setTimeout(() => this.toast.classList.remove('visible'), 2500);
+    this.toastTimer = setTimeout(() => this.toast.classList.remove('visible'), 2600);
   }
 
   announceDistrict(district) {
@@ -454,6 +590,8 @@ export class UIManager {
   }
 
   markVisited(project) {
+    // Only pinned flagships count toward the main 0/6 progress counter
+    if (!project.pinned) return;
     if (this.visited.has(project.id)) return;
     this.visited.add(project.id);
     this.city.markHubVisited(project.id);
@@ -476,9 +614,10 @@ export class UIManager {
 
   populateProjectDialog(project) {
     const lang = this.lang;
+    const copy = this.t();
     const renderImg = document.querySelector('#dialogRender');
     renderImg.src = project.render;
-    renderImg.alt = `${project.title[lang]} 3D Blender monument`;
+    renderImg.alt = `${project.title[lang]} 3D render`;
 
     const idxPill = document.querySelector('#dialogIndex');
     idxPill.textContent = project.index;
@@ -487,9 +626,47 @@ export class UIManager {
 
     document.querySelector('#dialogLang').textContent = project.primaryLang;
     document.querySelector('#dialogYear').textContent = project.year;
-    document.querySelector('#dialogType').textContent = project.type[lang];
+    document.querySelector('#dialogType').textContent = project.pinned
+      ? project.type[lang]
+      : `${project.courseTag?.[lang] || copy.archiveBadge} · ${project.type[lang]}`;
     document.querySelector('#dialogType').style.color = project.colorHex;
     document.querySelector('#dialogTitle').textContent = project.title[lang];
+
+    // Signals strip (releases, metrics, live forks/stars)
+    const signalsEl = document.querySelector('#dialogSignals');
+    if (signalsEl) {
+      const pills = this.renderSignalPills(project, 6);
+      const starPill =
+        (project.stats?.stars || 0) > 0
+          ? `<span class="sig-pill sig-star">★ ${project.stats.stars} ${copy.starsLabel}</span>`
+          : '';
+      signalsEl.innerHTML = `${pills}${starPill}`;
+      signalsEl.hidden = !signalsEl.innerHTML.trim();
+    }
+
+    // Community Proof Callout (e.g., ChronoWeave fork & awesome-mcp-servers merge)
+    const proofBox = document.querySelector('#dialogProof');
+    const proofText = document.querySelector('#dialogProofText');
+    const proofLinks = document.querySelector('#dialogProofLinks');
+    if (proofBox && project.communityHighlight) {
+      proofBox.hidden = false;
+      proofText.textContent = project.communityHighlight[lang];
+      const links = [];
+      if (project.forksUrl) {
+        links.push(
+          `<a class="proof-link" href="${project.forksUrl}" target="_blank" rel="noreferrer">${FORK_SVG} ${copy.viewForks} (${project.stats?.forks || 1}) ↗</a>`
+        );
+      }
+      if (project.externalProofUrl) {
+        links.push(
+          `<a class="proof-link" href="${project.externalProofUrl}" target="_blank" rel="noreferrer">${copy.viewPr} ↗</a>`
+        );
+      }
+      proofLinks.innerHTML = links.join('');
+    } else if (proofBox) {
+      proofBox.hidden = true;
+    }
+
     document.querySelector('#dialogTagline').textContent = project.tagline[lang];
     document.querySelector('#dialogDescription').textContent = project.description[lang];
     document.querySelector('#dialogHighlights').innerHTML = project.highlights[lang]
@@ -499,6 +676,23 @@ export class UIManager {
       .map((tag) => `<span>${tag}</span>`)
       .join('');
     document.querySelector('#dialogLink').href = project.link;
+
+    // Optional Live Demo / Playground / Site link
+    const liveBtn = document.querySelector('#dialogLiveLink');
+    const liveLabel = document.querySelector('#dialogLiveLabel');
+    if (liveBtn && project.liveUrl) {
+      liveBtn.href = project.liveUrl;
+      liveLabel.textContent = project.liveLabel?.[lang] || 'LIVE DEMO';
+      liveBtn.hidden = false;
+    } else if (liveBtn) {
+      liveBtn.hidden = true;
+    }
+
+    // Only show "WARP TO NODE" for pinned 3D monuments (not archived university projects)
+    const warpBtn = document.querySelector('#dialogWarp');
+    if (warpBtn) {
+      warpBtn.hidden = !project.position;
+    }
   }
 
   openProject(project) {
@@ -517,6 +711,9 @@ export class UIManager {
         this.audio.playClick();
         this.infoDialog.showModal();
       }
+    } else if (this.nearbyPlace.id === 'archive_vault') {
+      this.audio.playDiscover();
+      this.openArchiveVault();
     } else if (!this.projectDialog.open) {
       this.openProject(this.nearbyPlace);
     }
@@ -526,6 +723,7 @@ export class UIManager {
     let closest = null;
     let bestDist = Infinity;
     const places = [...this.projects, this.infoPlace];
+    if (this.archiveVaultPlace) places.push(this.archiveVaultPlace);
     for (const p of places) {
       const dist = this.player.group.position.distanceTo(p.position);
       if (dist < bestDist) {
@@ -556,7 +754,6 @@ export class UIManager {
   }
 
   update() {
-    // Live tactical GPS coordinates readout in top terminal bar
     if (this.coordsReadout) {
       const x = this.player.group.position.x;
       const z = this.player.group.position.z;
@@ -565,7 +762,6 @@ export class UIManager {
       this.coordsReadout.textContent = `POS[${sx}, ${sz}]`;
     }
 
-    // Update live player radar marker even during intro orbit
     if (this.miniPlayer) {
       const px = 50 + (this.player.group.position.x / 50) * 44;
       const pz = 50 + (this.player.group.position.z / 50) * 44;

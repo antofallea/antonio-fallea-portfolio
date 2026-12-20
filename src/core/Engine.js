@@ -31,25 +31,30 @@ const TacticalCameraShader = {
       vec2 center = vUv - 0.5;
       float dist = length(center);
 
-      // Subtle optical chromatic aberration toward lens edges
-      vec2 caOffset = center * dist * 0.0022;
+      // Subtle optical lens chromatic aberration toward screen edges
+      vec2 caOffset = center * dist * 0.0024;
       float r = texture2D(tDiffuse, vUv + caOffset).r;
       float g = texture2D(tDiffuse, vUv).g;
       float b = texture2D(tDiffuse, vUv - caOffset).b;
       vec3 col = vec3(r, g, b);
 
-      // Subtle noir tactical color grade (deep slate-emerald shadows, crisp highlights)
+      // Cinema cyber-noir contrast S-curve & split toning (deep slate-emerald shadows, crisp warm-neutral highlights)
       float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
-      col = mix(col, vec3(luma), 0.14);
-      col *= vec3(0.95, 1.02, 0.96);
+      col = mix(col, vec3(luma), 0.11);
+      vec3 shadowTint = vec3(0.91, 1.03, 0.99);
+      vec3 highTint = vec3(1.04, 1.01, 0.96);
+      col *= mix(shadowTint, highTint, smoothstep(0.12, 0.72, luma));
 
-      // Fine 35mm night film grain
-      float grain = (hash(vUv * 950.0 + fract(uTime * 1.7)) - 0.5) * 0.026;
+      // Gentle contrast punch so wet tarmac blacks stay deep obsidian
+      col = max(col - 0.012, 0.0) * 1.06;
+
+      // Subtle fine 35mm nocturnal film grain
+      float grain = (hash(vUv * 1024.0 + fract(uTime * 1.9)) - 0.5) * 0.022;
       col += grain;
 
-      // Optical lens vignette
-      float vig = smoothstep(0.92, 0.28, dist);
-      col *= mix(0.68, 1.0, vig);
+      // Cinematic optical lens vignette
+      float vig = smoothstep(0.95, 0.30, dist);
+      col *= mix(0.66, 1.0, vig);
 
       gl_FragColor = vec4(max(col, 0.0), 1.0);
     }
@@ -63,14 +68,14 @@ export class Engine {
     this.clock = new THREE.Clock();
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color('#040607');
-    this.scene.fog = new THREE.FogExp2('#060a0c', 0.0112);
+    this.scene.background = new THREE.Color('#030608');
+    this.scene.fog = new THREE.FogExp2('#050a0d', 0.0096);
 
     this.camera = new THREE.PerspectiveCamera(
-      48,
+      46,
       window.innerWidth / window.innerHeight,
       0.15,
-      260
+      280
     );
 
     this.renderer = new THREE.WebGLRenderer({
@@ -89,24 +94,24 @@ export class Engine {
   }
 
   setupRenderer() {
-    const maxDpr = this.highQuality ? 2.0 : 1.2;
+    const maxDpr = this.highQuality ? 2.0 : 1.25;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.shadowMap.enabled = this.highQuality;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.04;
+    this.renderer.toneMappingExposure = 1.12;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
   }
 
   setupEnvironmentMap() {
-    // Realistic low-key studio environment map so rain-wet asphalt & carbon steel catch crisp reflections
+    // Low-key studio IBL so brushed titanium & mirror-wet rain puddles catch sharp reflections
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     const roomEnv = new RoomEnvironment();
-    this.envRT = pmrem.fromScene(roomEnv, 0.045);
+    this.envRT = pmrem.fromScene(roomEnv, 0.04);
     this.scene.environment = this.envRT.texture;
     if ('environmentIntensity' in this.scene) {
-      this.scene.environmentIntensity = this.highQuality ? 0.56 : 0.42;
+      this.scene.environmentIntensity = this.highQuality ? 0.72 : 0.46;
     }
     roomEnv.dispose();
     pmrem.dispose();
@@ -120,12 +125,12 @@ export class Engine {
     this.composer = new EffectComposer(this.renderer);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
 
-    // Restrained, realistic specular bloom (crisp glare on lights/wet tarmac, never blurry neon soup)
+    // Crisp specular bloom for phosphor-emerald conduits, sodium lamps & glass cores
     this.bloomPass = new UnrealBloomPass(
       new THREE.Vector2(window.innerWidth, window.innerHeight),
-      0.20,
-      0.34,
-      0.92
+      0.28,
+      0.44,
+      0.84
     );
     this.composer.addPass(this.bloomPass);
 

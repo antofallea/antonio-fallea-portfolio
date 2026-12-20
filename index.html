@@ -5,15 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta
       name="description"
-      content="Antonio Fallea — Interactive 3D Digital Citadel Portfolio crafted with Blender 4.5 & Three.js. Explore all 11 public GitHub repositories across AI, Cloud & WireGuard VPN, Offensive Security, Verilog CPU, Databases, and Full-Stack Web."
+      content="Antonio Fallea — ROOT_CITADEL Interactive 3D Engineering Portfolio. Explore 6 pinned flagship open-source systems: NEXUS AI, ChronoWeave (forked & awesome-mcp-servers), Relational Identity Structure, VaultCloud WireGuard VPN, CyberDeck KVM Kali Lab, and ROOT_CITADEL WebGL."
     />
-    <meta property="og:title" content="Antonio Fallea — Interactive 3D Engineering Portfolio" />
+    <meta property="og:title" content="Antonio Fallea — ROOT_CITADEL 3D Engineering Portfolio" />
     <meta
       property="og:description"
-      content="Explore all 11 public software engineering repositories inside a custom Blender 4.5 & Three.js 3D cyber-architectural metropolis."
+      content="Interactive third-person 3D cyber-noir WebGL showcase of Antonio Fallea's 6 pinned flagship open-source systems."
     />
     <meta property="og:image" content="./renders/render_hero_citadel.png" />
-    <title>Antonio Fallea — Digital Citadel 3D Portfolio</title>
+    <title>Antonio Fallea — ROOT_CITADEL 3D Portfolio</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -32,25 +32,25 @@
             root@antofallea<span>:~#</span>
           </a>
           <span class="brand-divider"></span>
-          <span class="brand-sub" id="coordsReadout">X:+00.0 Z:+13.8</span>
+          <span class="brand-sub" id="coordsReadout">POS[+0.0, +13.8]</span>
         </div>
 
         <div class="zone-readout">
-          <span class="tiny" data-i18n="locationLabel">LOCATION</span>
+          <span class="tiny" data-i18n="locationLabel">SECTOR</span>
           <div class="zone-pill">
             <i class="zone-dot" id="zoneDot"></i>
-            <strong id="zoneName">CENTRAL CITADEL</strong>
+            <strong id="zoneName">SEC-00 // ROOT CITADEL</strong>
           </div>
         </div>
 
         <div class="top-actions">
           <button class="hud-btn accent-btn" id="openDirectory">
-            <span data-i18n="projectsBtn">PROJECTS</span>
-            <em class="pill-count" id="topCount">0/11</em>
+            <span data-i18n="projectsBtn">PINNED</span>
+            <em class="pill-count" id="topCount">0/6</em>
           </button>
           <button class="hud-btn" id="openInfo" data-i18n="infoBtn">PROFILE</button>
           <button class="hud-btn compact-btn" id="langToggle" aria-label="Switch language">EN</button>
-          <button class="hud-btn compact-btn" id="qualityToggle" title="Toggle Graphics Quality">HIGH</button>
+          <button class="hud-btn compact-btn" id="qualityToggle" title="Toggle Graphics Quality">ULTRA</button>
           <button class="hud-btn audio-button" id="audioToggle" aria-pressed="false">
             <i></i>
             <span class="audio-label" data-i18n="soundLabel">AUDIO</span>
@@ -71,8 +71,8 @@
       <!-- Bottom-Left Radar & Mission HUD -->
       <aside class="hud side-hud" aria-label="Citadel Radar and Status">
         <div class="mission-card">
-          <span class="tiny" data-i18n="missionLabel">CURRENT OBJECTIVE</span>
-          <strong id="missionText">Explore the 4 districts or warp from the radar</strong>
+          <span class="tiny" data-i18n="missionLabel">ACTIVE DIRECTIVE</span>
+          <strong id="missionText">Explore the 6 pinned flagship monuments or warp via radar</strong>
         </div>
 
         <div class="map-card">
@@ -84,21 +84,30 @@
             <div id="minimapPins"></div>
             <b id="miniPlayer" aria-hidden="true"></b>
           </div>
-          <div class="map-card-hint" data-i18n="clickMinimapHint">Click any beacon to warp</div>
+          <div class="map-card-hint" data-i18n="clickMinimapHint">Click any flagship beacon to warp</div>
           <div class="map-card-footer">
-            <span data-i18n="foundLabel">PAVILIONS EXPLORED</span>
-            <strong><b id="visitedCount">0</b> / <span id="totalCount">11</span></strong>
+            <span data-i18n="foundLabel">FLAGSHIPS INSPECTED</span>
+            <strong><b id="visitedCount">0</b> / <span id="totalCount">6</span></strong>
           </div>
         </div>
       </aside>
 
-      <!-- Bottom-Center Controls Legend -->
+      <!-- Bottom-Right Controls Legend + Discreet Archive Micro-Link -->
       <div class="hud controls-hud" aria-label="Controls guide">
         <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> <em data-i18n="controlsMove">MOVE</em></span>
         <span><kbd>SHIFT</kbd> <em data-i18n="controlsSprint">SPRINT</em></span>
         <span><kbd>E</kbd> <em data-i18n="controlsExplore">INSPECT</em></span>
         <span data-i18n="controlsOrbit">DRAG ORBIT</span>
-        <span data-i18n="controlsClick">CLICK PAVILION</span>
+        <span data-i18n="controlsClick">CLICK NODE</span>
+        <button
+          type="button"
+          class="secret-archive-pill"
+          id="hudArchiveTrigger"
+          title="Open hidden university & legacy archive (/var/archive/unito)"
+          data-i18n="archiveFooterLink"
+        >
+          /var/archive
+        </button>
       </div>
 
       <!-- Nearby Interaction Prompt -->
@@ -117,10 +126,10 @@
           <button data-dir="down" aria-label="Move backward">▼</button>
           <button data-dir="right" aria-label="Move right">▶</button>
         </div>
-        <button class="explore-touch" id="exploreTouch" aria-label="Inspect nearby pavilion">E</button>
+        <button class="explore-touch" id="exploreTouch" aria-label="Inspect nearby monument">E</button>
       </div>
 
-      <!-- Cinematic Intro Landing Overlay -->
+      <!-- Cinematic Noir Boot Landing Overlay -->
       <section class="intro-screen" id="introScreen">
         <div class="intro-backdrop">
           <img src="./renders/render_hero_citadel.png" alt="" class="intro-hero-img" />
@@ -128,17 +137,17 @@
         </div>
         <div class="intro-content">
           <div class="boot-console" aria-hidden="true">
-            <div><span class="boot-ok">[OK]</span> kernel: citadel_webgl_v3 // pbr_wet_asphalt + rain_sim</div>
-            <div><span class="boot-ok">[OK]</span> net: wg0 10.88.0.1/24 UP · kvm: kali-pentest-lab READY</div>
-            <div><span class="boot-ok">[OK]</span> index: 11 public repositories mounted @antofallea</div>
+            <div><span class="boot-ok">[OK]</span> engine: citadel_webgl_v3 // glsl_rain_ripples + storm_sky + aces_bloom</div>
+            <div><span class="boot-ok">[OK]</span> flagship: nexus-ai v1.0.0-rc.2 (−59.8% tokens) · chronoweave [1 FORK · awesome-mcp]</div>
+            <div><span class="boot-ok">[OK]</span> mounted: 6 pinned repositories @antofallea <span class="boot-dim">· /var/archive isolated</span></div>
           </div>
-          <p class="eyebrow" data-i18n="introEyebrow">SYS://ANTOFALLEA // ROOT_ACCESS</p>
+          <p class="eyebrow" data-i18n="introEyebrow">SYS://ANTOFALLEA // PINNED_FLAGSHIPS_ONLY</p>
           <h1>
             <span data-i18n="introTitleA">ANTONIO FALLEA</span><br />
             <em data-i18n="introTitleEm">ROOT_CITADEL</em>
           </h1>
           <p class="intro-lead" data-i18n="introLead">
-            Rain-slicked nocturnal systems showcase built in Three.js & Blender. Walk the perimeter or inspect all 11 open-source repositories — from Verilog RISC silicon and KVM Kali labs to WireGuard self-hosted cloud and AI retrieval.
+            Rain-slicked nocturnal 3D engineering citadel showcasing my 6 pinned flagship open-source systems — from NEXUS AI inference routing and forked ChronoWeave MCP retrieval to VaultCloud WireGuard VPN and CyberDeck KVM Kali labs.
           </p>
 
           <div class="intro-loader" id="introLoader">
@@ -154,15 +163,15 @@
               <span data-i18n="introCta">./ENTER_CITADEL</span> <em>_</em>
             </button>
             <button id="introOpenDirectory" class="secondary-cta" disabled>
-              <span data-i18n="introDirectory">LS /PROJECTS (11)</span>
+              <span data-i18n="introDirectory">LS /PINNED (6)</span>
             </button>
           </div>
 
-          <small data-i18n="introHint">WASD MOVE · SHIFT SPRINT · DRAG ORBIT · CLICK NODE · E INSPECT</small>
+          <small data-i18n="introHint">WASD MOVE · SHIFT SPRINT · DRAG ORBIT · CLICK MONUMENT · E INSPECT</small>
         </div>
       </section>
 
-      <!-- Project Deep-Dive Showcase Modal -->
+      <!-- Project Deep-Dive Dossier Modal -->
       <dialog class="showcase-dialog project-dialog" id="projectDialog">
         <button class="close-dialog" id="closeProjectDialog" aria-label="Close project details">×</button>
         <div class="dialog-media">
@@ -177,11 +186,25 @@
         <div class="dialog-body">
           <p class="eyebrow" id="dialogType"></p>
           <h2 id="dialogTitle"></h2>
+
+          <!-- Community Traction & Verified Signals Strip -->
+          <div class="dialog-signals" id="dialogSignals"></div>
+
+          <!-- Community Proof Callout (e.g., ChronoWeave Fork + awesome-mcp-servers PR) -->
+          <div class="dialog-proof" id="dialogProof" hidden>
+            <div class="proof-meta">
+              <span class="proof-dot"></span>
+              <span class="proof-label" data-i18n="communityProofLabel">COMMUNITY & ECOSYSTEM SIGNAL</span>
+            </div>
+            <p class="proof-text" id="dialogProofText"></p>
+            <div class="proof-links" id="dialogProofLinks"></div>
+          </div>
+
           <p class="dialog-tagline" id="dialogTagline"></p>
           <p class="dialog-description" id="dialogDescription"></p>
 
           <div class="dialog-section">
-            <h3 data-i18n="keyHighlights">ENGINEERING HIGHLIGHTS</h3>
+            <h3 data-i18n="keyHighlights">ENGINEERING & BENCHMARK HIGHLIGHTS</h3>
             <ul class="dialog-highlights" id="dialogHighlights"></ul>
           </div>
 
@@ -192,36 +215,63 @@
 
           <div class="dialog-footer">
             <a id="dialogLink" class="repo-button" target="_blank" rel="noreferrer">
-              <span data-i18n="viewRepo">VIEW PUBLIC REPOSITORY</span> <em>↗</em>
+              <span data-i18n="viewRepo">GITHUB REPOSITORY</span> <em>↗</em>
+            </a>
+            <a id="dialogLiveLink" class="live-button" target="_blank" rel="noreferrer" hidden>
+              <span id="dialogLiveLabel">LIVE DEMO</span> <em>↗</em>
             </a>
             <button id="dialogWarp" class="warp-button" type="button">
-              <span data-i18n="warpBtn">WARP TO PAVILION</span>
+              <span data-i18n="warpBtn">WARP TO NODE</span>
             </button>
           </div>
         </div>
       </dialog>
 
-      <!-- Full Public Repository Archive Directory Modal -->
+      <!-- Pinned Flagship Directory Modal + Hidden Collapsible University Archive Drawer -->
       <dialog class="showcase-dialog directory-dialog" id="directoryDialog">
         <button class="close-dialog" id="closeDirectoryDialog" aria-label="Close project archive">×</button>
         <div class="directory-header">
           <div>
-            <p class="eyebrow" data-i18n="directoryEyebrow">GITHUB PUBLIC ARCHIVE // @ANTOFALLEA</p>
-            <h2 data-i18n="directoryTitle">All Public Projects</h2>
+            <p class="eyebrow" data-i18n="directoryEyebrow">GITHUB PINNED FLAGSHIPS // @ANTOFALLEA</p>
+            <h2 data-i18n="directoryTitle">Pinned Flagship Systems</h2>
             <p class="directory-sub" data-i18n="directorySub">
-              11 open-source repositories across AI research, cloud & security, systems engineering, databases, and full-stack web.
+              Curated selection of 6 serious open-source systems across AI inference & retrieval, audited research, self-hosted cloud, offensive security, and WebGL.
             </p>
           </div>
           <div class="directory-filters" id="directoryFilters">
-            <button class="filter-pill active" data-filter="all" data-i18n="filterAll">ALL (11)</button>
-            <button class="filter-pill" data-filter="ai" data-i18n="filterAi">AI & RESEARCH</button>
-            <button class="filter-pill" data-filter="security" data-i18n="filterSecurity">CLOUD & SECURITY</button>
-            <button class="filter-pill" data-filter="systems" data-i18n="filterSystems">SYSTEMS & DATA</button>
-            <button class="filter-pill" data-filter="web" data-i18n="filterWeb">FULL-STACK WEB</button>
-            <button class="filter-pill" data-filter="automation" data-i18n="filterAutomation">AUTOMATION & 3D</button>
+            <button class="filter-pill active" data-filter="all" data-i18n="filterAll">ALL PINNED (6)</button>
+            <button class="filter-pill" data-filter="ai" data-i18n="filterAi">AI & RESEARCH (3)</button>
+            <button class="filter-pill" data-filter="infra" data-i18n="filterInfra">CLOUD & OFFSEC (2)</button>
+            <button class="filter-pill" data-filter="webgl" data-i18n="filterWebgl">3D & WEBGL (1)</button>
           </div>
         </div>
+
+        <!-- Primary 6 Pinned Flagships Grid -->
         <div class="directory-grid" id="directoryGrid"></div>
+
+        <!-- Discreet, Collapsed Hidden Vault for University & Legacy Projects -->
+        <section class="hidden-archive-vault" id="archiveVaultSection" aria-label="Academic and Legacy Project Archive">
+          <button
+            type="button"
+            class="archive-vault-toggle"
+            id="archiveVaultToggle"
+            aria-expanded="false"
+            aria-controls="archiveVaultDrawer"
+          >
+            <span class="archive-toggle-prefix" id="archiveTogglePrefix">[+]</span>
+            <span class="archive-toggle-text" id="archiveToggleText" data-i18n="archiveToggleLabel">
+              MOUNT /var/archive/unito — 6 Academic & Legacy Repos
+            </span>
+            <span class="archive-toggle-tag">SEC-99 · READ-ONLY</span>
+          </button>
+
+          <div class="archive-vault-drawer" id="archiveVaultDrawer" hidden>
+            <p class="archive-vault-sub" data-i18n="archiveHeaderSub">
+              University coursework (Computer Architecture, Operating Systems, Databases, Web Technologies) and earlier projects — archived separately from pinned flagships.
+            </p>
+            <div class="archive-list" id="archiveList"></div>
+          </div>
+        </section>
       </dialog>
 
       <!-- Executive Engineer Profile Modal -->
@@ -231,21 +281,21 @@
           <p class="eyebrow" data-i18n="profileEyebrow">ENGINEER DOSSIER // TURIN, ITALY</p>
           <h2>Antonio <em>Fallea</em></h2>
           <p class="info-bio" data-i18n="profileBio">
-            Computer Science student and software developer passionate about combining deep systems fundamentals with modern AI and interactive engineering.
+            Computer Science student (University of Turin) and full-vertical systems engineer combining low-level hardware & Linux fundamentals with budget-aware AI inference, auditable RAG retrieval, self-hosted cloud infrastructure, offensive security, and interactive 3D WebGL.
           </p>
 
           <div class="info-stats">
             <div>
               <span data-i18n="profileRoleLabel">FOCUS</span>
-              <b data-i18n="profileRoleVal">CS STUDENT · SOFTWARE & AI ENGINEER</b>
+              <b data-i18n="profileRoleVal">CS STUDENT · SYSTEMS, AI & INFRA ENGINEER</b>
             </div>
             <div>
               <span data-i18n="profileBaseLabel">LOCATION</span>
               <b data-i18n="profileBaseVal">TURIN, ITALY</b>
             </div>
             <div>
-              <span data-i18n="profileReposLabel">PUBLIC SHOWCASE</span>
-              <b data-i18n="profileReposVal">11 OPEN-SOURCE REPOSITORIES</b>
+              <span data-i18n="profileReposLabel">PINNED SHOWCASE</span>
+              <b data-i18n="profileReposVal">6 FLAGSHIP SYSTEMS (+6 ARCHIVED)</b>
             </div>
           </div>
 
@@ -262,6 +312,9 @@
             <a class="warp-button link-as-btn" href="https://www.linkedin.com/in/antonio-fallea-5124b227a/" target="_blank" rel="noreferrer">
               <span>LINKEDIN</span> <em>↗</em>
             </a>
+            <button type="button" class="warp-button archive-subtle-btn" id="profileArchiveBtn">
+              <span data-i18n="openArchiveBtn">/VAR/ARCHIVE (UNITO)</span>
+            </button>
           </div>
         </div>
       </dialog>
