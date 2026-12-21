@@ -21,5 +21,8 @@ jobs:
       - name: Install dependencies
         run: npm install --no-audit
 
+      - name: Run portfolio data integrity tests
+        run: npm test
+
       - name: Build production bundle
         run: npm run build

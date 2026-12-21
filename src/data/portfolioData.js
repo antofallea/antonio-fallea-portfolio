@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-const BASE = import.meta.env.BASE_URL || '/';
+const BASE = import.meta.env?.BASE_URL || '/';
 
 export const GITHUB_PROFILE = {
   username: 'antofallea',
