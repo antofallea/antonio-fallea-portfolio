@@ -99,7 +99,7 @@ export const PINNED_PROJECTS = [
     district: 'ai',
     category: 'ai',
     year: '2026',
-    primaryLang: 'Python / Rust',
+    primaryLang: 'Python (+ FFI)',
     color: 0x00ff66,
     colorHex: '#00ff66',
     position: new THREE.Vector3(25, 0, -26),
@@ -131,30 +131,30 @@ export const PINNED_PROJECTS = [
       it: 'NEXUS AI — Gateway di Inferenza Budget-Aware',
     },
     type: {
-      en: 'PYTHON · RUST · PYTORCH · GRPC & MCP',
-      it: 'PYTHON · RUST · PYTORCH · GRPC & MCP',
+      en: 'PYTHON · FASTAPI · PYTORCH · GRPC & MCP',
+      it: 'PYTHON · FASTAPI · PYTORCH · GRPC & MCP',
     },
     tagline: {
-      en: 'Choose a model and context budget before spending tokens — constrained Rust/Python routing, ChronoWeave CORTEX memory, and reproducible GPU/CPU papers.',
-      it: 'Sceglie modello e budget di contesto prima di spendere token: routing vincolato Rust/Python, memoria ChronoWeave CORTEX e studi riproducibili GPU/CPU.',
+      en: 'Choose a model and context budget before spending tokens — constrained Python routing (+ optional Rust/C++17 FFI), ChronoWeave CORTEX memory, and reproducible GPU/CPU papers.',
+      it: 'Sceglie modello e budget di contesto prima di spendere token: routing vincolato Python (+ FFI opzionale Rust/C++17), memoria ChronoWeave CORTEX e studi riproducibili GPU/CPU.',
     },
     description: {
-      en: 'A production-structured, budget-aware AI inference gateway that compares routes on predicted cost, latency, quality, and locality before executing a single token. Exposes explainable /v1/plan preflights with hard infeasibility rejections, integrates a native Rust/C++17/Python constrained router, ChronoWeave CORTEX evidence packing, FORGE local PyTorch inference with KV-cache & CUDA prechecks, in-flight burst coalescing (256 → 16 GPU calls), gRPC + stdio MCP adapters, a React console, and Prometheus/Grafana observability.',
-      it: 'Gateway di inferenza AI budget-aware che confronta le rotte su costo previsto, latenza, qualità e località prima di generare un singolo token. Offre preflight spiegabili su /v1/plan con rifiuti espliciti, integra un router vincolato Rust/C++17/Python, retrieval CORTEX basato su ChronoWeave, inferenza locale FORGE su PyTorch con stima KV-cache e precheck CUDA, coalescing delle richieste concorrenti (256 → 16 chiamate GPU), bridge gRPC + MCP, console React e stack Prometheus/Grafana.',
+      en: 'A production-structured, budget-aware AI inference gateway that compares routes on predicted cost, latency, quality, and locality before executing a single token. Exposes explainable /v1/plan preflights with hard infeasibility rejections, integrates a Python constrained router with optional Rust/C++17 FFI native kernels, ChronoWeave CORTEX evidence packing, FORGE local PyTorch inference with KV-cache & CUDA prechecks, in-flight burst coalescing (256 → 16 GPU calls), gRPC + stdio MCP adapters, a React console, and Prometheus/Grafana observability.',
+      it: 'Gateway di inferenza AI budget-aware che confronta le rotte su costo previsto, latenza, qualità e località prima di generare un singolo token. Offre preflight spiegabili su /v1/plan con rifiuti espliciti, integra un router vincolato Python con kernel FFI opzionali in Rust/C++17, retrieval CORTEX basato su ChronoWeave, inferenza locale FORGE su PyTorch con stima KV-cache e precheck CUDA, coalescing delle richieste concorrenti (256 → 16 chiamate GPU), bridge gRPC + MCP, console React e stack Prometheus/Grafana.',
     },
     highlights: {
       en: [
         'RTX 4050 GPU validation: automatic policy cut total tokens from 77,869 to 31,313 across 256 prompts; burst coalescing collapsed 256 identical HTTP requests into 16 GPU calls.',
         'CPU pilot replication: adaptive routing used 59.8% fewer tokens (3,909 vs 9,712) with checked-in raw outputs and both CPU & GPU technical PDF reports.',
-        'Full engineering surface: Rust & C++17 native extensions, FastAPI gateway, Python SDK, gRPC + MCP bridges, Docker Compose, Kubernetes (kind) & HTTPS acceptance CI.',
+        'Full engineering surface: FastAPI gateway, optional Rust/C++17 FFI micro-kernels, Python SDK, gRPC + MCP bridges, Docker Compose, Kubernetes (kind) & HTTPS acceptance CI.',
       ],
       it: [
         'Validazione su GPU RTX 4050: la policy automatica riduce i token da 77.869 a 31.313 su 256 prompt; il coalescing comprime 256 richieste HTTP concorrenti in 16 chiamate GPU.',
         'Replica su CPU: routing adattivo con −59,8% di token (3.909 vs 9.712), output grezzi verificabili e report tecnici PDF CPU e GPU.',
-        'Stack completo: estensioni native Rust e C++17, gateway FastAPI, SDK Python, bridge gRPC + MCP, Docker Compose, Kubernetes (kind) e CI di accettazione HTTPS.',
+        'Stack completo: gateway FastAPI, micro-kernel FFI opzionali in Rust/C++17, SDK Python, bridge gRPC + MCP, Docker Compose, Kubernetes (kind) e CI di accettazione HTTPS.',
       ],
     },
-    tags: ['Python', 'Rust', 'C++17', 'PyTorch', 'FastAPI', 'ChronoWeave', 'gRPC / MCP', 'Kubernetes'],
+    tags: ['Python', 'FastAPI', 'PyTorch', 'ChronoWeave', 'Rust/C++ FFI', 'gRPC / MCP', 'Kubernetes'],
   },
   {
     id: 'chronoweave',
@@ -492,7 +492,7 @@ export const ARCHIVE_PROJECTS = [
     archiveGroup: 'unito',
     courseTag: { en: 'UNITO · COMPUTER ARCHITECTURE', it: 'UNITO · ARCHITETTURA ELABORATORI' },
     year: '2025',
-    primaryLang: 'Verilog HDL',
+    primaryLang: 'CircuitVerse / Verilog',
     color: 0xf59e0b,
     colorHex: '#f59e0b',
     render: `${BASE}renders/render_riscv.png`,
@@ -503,30 +503,30 @@ export const ARCHIVE_PROJECTS = [
       it: 'Processore Architettura RISC-TO',
     },
     type: {
-      en: 'VERILOG HDL · HARDWARE DATAPATH',
-      it: 'VERILOG HDL · DATAPATH HARDWARE',
+      en: 'DIGITAL LOGIC · CIRCUITVERSE → VERILOG NETLIST',
+      it: 'LOGICA DIGITALE · CIRCUITVERSE → NETLIST VERILOG',
     },
     tagline: {
-      en: 'Ground-up Verilog HDL implementation of a modular RISC CPU featuring ALU, Control Unit, Register File, and execution datapath.',
-      it: 'Implementazione da zero in Verilog HDL di una CPU RISC modulare con ALU, Control Unit, Register File e datapath di esecuzione.',
+      en: 'Modular 8-bit RISC-TO CPU designed at gate level in CircuitVerse and exported to a Verilog netlist verified via Icarus Verilog CI.',
+      it: 'CPU RISC-TO modulare a 8 bit progettata a porte logiche in CircuitVerse ed esportata in netlist Verilog validata con Icarus Verilog CI.',
     },
     description: {
-      en: 'Modular hardware description and digital logic design of the RISC-TO CPU architecture. Designed from first principles uniting a custom ISA, 1-bit and 4-bit ALUs, D flip-flop registers, Control Unit, and Icarus Verilog simulation testbenches.',
-      it: 'Descrizione hardware modulare e progetto circuitale del processore RISC-TO: ISA custom, ALU a 1 e 4 bit, registri flip-flop D, Control Unit e testbench pronto per simulazione Icarus Verilog.',
+      en: 'Gate-level digital logic design of the 8-bit RISC-TO CPU architecture for the UniTO Computer Architecture course. Built in CircuitVerse from half/full adders and SR/D latches up to 1/4/8-bit ALUs, 8×8 Register File, Control Unit, and immediate generator, exported as a structural Verilog netlist and verified with Icarus Verilog CI.',
+      it: 'Progetto circuitale a porte logiche della CPU RISC-TO a 8 bit per il corso di Architettura degli Elaboratori (UniTO). Costruita in CircuitVerse da half/full adder e latch SR/D fino ad ALU 1/4/8 bit, Register File 8×8, Control Unit e immediate generator, esportata come netlist Verilog strutturale e verificata in CI con Icarus Verilog.',
     },
     highlights: {
       en: [
-        'Complete custom Instruction Set Architecture (ISA) for arithmetic, logical, memory, and branch ops.',
-        'Modular HDL components: ALU_1bit, ALU_4bit, falling-edge D flip-flops, Register File & Control Unit.',
-        'CircuitVerse digital synthesis exported to Verilog netlist with simulation testbench.',
+        'Gate-level CircuitVerse schematic covering arithmetic, load/store, and branch instructions.',
+        '22 structural modules: ALU_1bit/4bit/8bit, D flip-flops, 8×8 Register File, Control Unit & imm_gen.',
+        'Exported Verilog netlist patched for exporter syntax artifacts and checked by Icarus Verilog CI.',
       ],
       it: [
-        'ISA custom completa per operazioni aritmetiche, logiche, di memoria e controllo di flusso.',
-        'Componenti HDL modulari: ALU a 1 e 4 bit, flip-flop D, Register File e Control Unit.',
-        'Sintesi digitale da CircuitVerse a netlist Verilog con testbench Icarus Verilog.',
+        'Schematico CircuitVerse a porte logiche per istruzioni aritmetiche, load/store e branch.',
+        '22 moduli strutturali: ALU 1/4/8 bit, flip-flop D, Register File 8×8, Control Unit e imm_gen.',
+        'Netlist Verilog esportata, ripulita da bug di export e validata in CI con Icarus Verilog.',
       ],
     },
-    tags: ['Verilog HDL', 'RISC ISA', 'ALU & Datapath', 'Digital Logic'],
+    tags: ['Digital Logic', 'CircuitVerse', 'Verilog Netlist', 'iverilog CI'],
   },
   {
     id: 'cafeteria',
@@ -894,9 +894,9 @@ export const UI_COPY = {
     vaultToast: 'Accessed restricted vault: /var/archive/unito',
     profileEyebrow: 'ENGINEER DOSSIER // TURIN, ITALY',
     profileBio:
-      'Computer Science student (University of Turin) and full-vertical systems engineer combining low-level hardware & Linux fundamentals with budget-aware AI inference, auditable RAG retrieval, self-hosted cloud infrastructure, offensive security, and interactive 3D WebGL.',
+      'Computer Science undergraduate & OS Teaching Assistant (University of Turin) and Full-Stack Developer (StudioQuattroLab) combining Linux systems fundamentals with budget-aware AI inference, auditable RAG retrieval, self-hosted cloud infrastructure, offensive security, and interactive 3D WebGL.',
     profileRoleLabel: 'FOCUS',
-    profileRoleVal: 'CS STUDENT · SYSTEMS, AI & INFRA ENGINEER',
+    profileRoleVal: 'CS STUDENT · OS TA (UNITO) · SYSTEMS & AI',
     profileBaseLabel: 'LOCATION',
     profileBaseVal: 'TURIN, ITALY',
     profileReposLabel: 'PINNED SHOWCASE',
@@ -905,15 +905,15 @@ export const UI_COPY = {
     profileDomains: [
       {
         title: 'AI Inference & Auditable Retrieval',
-        detail: 'NEXUS AI constrained Rust/Python router, PyTorch FORGE, ChronoWeave MCP (forked & awesome-mcp-servers) & RIS entity resolution',
+        detail: 'NEXUS AI Python gateway (+ optional Rust/C++ FFI), PyTorch FORGE, ChronoWeave MCP (awesome-mcp-servers) & RIS entity resolution',
       },
       {
         title: 'Self-Hosted Cloud & Offensive Security',
         detail: 'VaultCloud FastAPI/Flutter + WireGuard X25519 VPN, CyberDeck KVM/QEMU Kali lab & GNOME Shell 50 HUD',
       },
       {
-        title: 'Low-Level Systems & Silicon',
-        detail: 'Custom Verilog RISC-TO CPU RTL, Linux System V IPC concurrency in C, Rust/C++17 native extensions & PostgreSQL',
+        title: 'Low-Level Systems & Architecture',
+        detail: 'Linux System V IPC concurrency in C, UniTO OS lab mentoring, RISC-TO digital logic (CircuitVerse → iverilog) & PostgreSQL',
       },
       {
         title: '3D WebGL & Full-Stack Engineering',
@@ -987,9 +987,9 @@ export const UI_COPY = {
     vaultToast: 'Accesso archivio riservato: /var/archive/unito',
     profileEyebrow: 'DOSSIER INGEGNERE // TORINO, ITALIA',
     profileBio:
-      'Studente di Informatica (Università di Torino) e systems engineer full-vertical: dalle basi hardware Verilog e concorrenza Linux fino a routing AI budget-aware, retrieval RAG verificabile, cloud self-hosted, sicurezza offensiva e grafica 3D WebGL.',
+      'Studente di Informatica e Tutor di Sistemi Operativi (Università di Torino), Full-Stack Developer (StudioQuattroLab): dalle basi Linux/C e architettura digitale fino a routing AI budget-aware, retrieval RAG verificabile, cloud self-hosted, sicurezza offensiva e grafica 3D WebGL.',
     profileRoleLabel: 'RUOLO',
-    profileRoleVal: 'STUDENTE INFORMATICA · SISTEMI, AI & INFRA',
+    profileRoleVal: 'CS STUDENT · TUTOR SO (UNITO) · SISTEMI & AI',
     profileBaseLabel: 'SEDE',
     profileBaseVal: 'TORINO, ITALIA',
     profileReposLabel: 'VETRINA PINNATA',
@@ -998,15 +998,15 @@ export const UI_COPY = {
     profileDomains: [
       {
         title: 'Inferenza AI & Retrieval Verificabile',
-        detail: 'Router vincolato NEXUS AI (Rust/Python/PyTorch), ChronoWeave MCP (forkato & awesome-mcp-servers) e entity resolution RIS',
+        detail: 'Gateway NEXUS AI (Python + FFI Rust/C++, PyTorch), ChronoWeave MCP (awesome-mcp-servers) e entity resolution RIS',
       },
       {
         title: 'Cloud Self-Hosted & Sicurezza Offensiva',
         detail: 'VaultCloud FastAPI/Flutter + VPN WireGuard X25519, CyberDeck KVM/QEMU Kali lab e HUD GNOME Shell 50',
       },
       {
-        title: 'Sistemi Low-Level & Silicio',
-        detail: 'CPU RISC-TO in Verilog HDL, concorrenza Linux System V IPC in C, estensioni native Rust/C++17 e PostgreSQL',
+        title: 'Sistemi Low-Level & Architettura',
+        detail: 'Concorrenza Linux System V IPC in C, tutorato SO UniTO, CPU RISC-TO (CircuitVerse → iverilog) e PostgreSQL',
       },
       {
         title: '3D WebGL & Ingegneria Full-Stack',

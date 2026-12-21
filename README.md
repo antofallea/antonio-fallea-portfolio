@@ -47,14 +47,14 @@ An interactive third-person 3D cyber-noir engineering portfolio built with **Thr
 ## Highlights (v3 Cyber-Noir Overhaul)
 
 - **Focused Pinned Flagships Only (6 Monuments in 3D World & Main Radar)**:
-  1. [**NEXUS AI**](https://github.com/antofallea/nexus-ai) (`v1.0.0-rc.2`) — Budget-aware AI inference gateway & Rust/Python constrained router with ChronoWeave CORTEX, PyTorch FORGE, gRPC/MCP & reproducible CPU/GPU papers (`−59.8%` tokens, `256 → 16` GPU coalescing)
+  1. [**NEXUS AI**](https://github.com/antofallea/nexus-ai) (`v1.0.0-rc.2`) — Budget-aware AI inference gateway & Python constrained router (+ optional Rust/C++17 FFI kernels) with ChronoWeave CORTEX, PyTorch FORGE, gRPC/MCP & reproducible CPU/GPU papers (`−59.8%` tokens, `256 → 16` GPU coalescing)
   2. [**ChronoWeave**](https://github.com/antofallea/ChronoWeave) (`v0.3.1` · **Forked on GitHub** · **Merged in `TensorBlock/awesome-mcp-servers` #10868**) — Zero-dependency temporal & evidence-aware vector index, stdio MCP server, LangChain retriever & live playground (`0.979 trusted@1`, `0.057 ms p50`)
   3. [**Relational Identity Structure (RIS)**](https://github.com/antofallea/relational-identity-structure) — Audited entity-resolution research prototype & paper (`0.991 F1` on `DBLP-ACM`, streaming merge benchmarks)
   4. [**VaultCloud**](https://github.com/antofallea/vaultcloud) (`v1.0.0`) — Self-hosted personal cloud with live `lsblk` disk switching, WireGuard X25519 QR VPN, Prometheus/Grafana (`571 req/s`, `30.7 ms p50`), GHCR Docker, PWA & Flutter app
   5. [**CyberDeck Pentest OS**](https://github.com/antofallea/cyberdeck-pentest-os) (`v1.0.0`) — Modular Ubuntu offensive security workstation with automated Kali Linux KVM/QEMU lab (`10.66.66.0/24`), 3D Matrix wallpaper v3 & GNOME Shell 50 HUD
   6. [**ROOT_CITADEL**](https://github.com/antofallea/antonio-fallea-portfolio) — This Three.js + GLSL + Blender 4.5 PBR interactive 3D metropolis
 - **Hidden Academic & Legacy Archive Vault (`/var/archive/unito`)**:
-  - University projects (`RISC-TO Verilog CPU`, `System V IPC Cafeteria OS`, `Blinkin' Park PostgreSQL DB`, `OraPerOra TWEB`, `RAM Ricambi Vue 3/Vuex 4`, `ELO Clan War Bot`) are cleanly separated from the pinned flagships inside a discreet collapsible drawer and a secluded NW in-world bunker (`SEC-99`).
+  - University projects (`RISC-TO CircuitVerse/Verilog CPU`, `System V IPC Cafeteria OS`, `Blinkin' Park PostgreSQL DB`, `OraPerOra TWEB`, `RAM Ricambi Vue 3/Vuex 4`, `ELO Clan War Bot`) are cleanly separated from the pinned flagships inside a discreet collapsible drawer and a secluded NW in-world bunker (`SEC-99`).
 - **Graphics & Visual Fidelity v3**:
   - Custom GLSL **animated rain-ripple wet puddles**, dual-layer stormy night sky with distant sheet-lightning, nocturnal rainfall streaks, drifting volumetric steam/mist wisps, sodium-amber streetlight cones, blinking tower aviation beacons, live scrolling CRT Linux terminals, and ACES Filmic `UnrealBloomPass` + 35mm split-tone film grading.
   - Non-blocking live GitHub API hydration keeping fork & star traction badges up to date.
