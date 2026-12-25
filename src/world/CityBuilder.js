@@ -289,7 +289,87 @@ export class CityBuilder {
       });
     };
 
-    if (kind === 'nexus') {
+    if (kind === 'meridian') {
+      // MERIDIAN + AXIOM: 12-Engine Obsidian Pedestal + Levitating Violet/Emerald Lean 4 Kernel + Dual Meridian Rings + Theorem Nodes
+      const neonViolet = new THREE.MeshStandardMaterial({
+        color: '#a855f7',
+        emissive: '#a855f7',
+        emissiveIntensity: 2.7,
+        roughness: 0.14,
+      });
+      const neonCyan = new THREE.MeshStandardMaterial({
+        color: '#00f5d4',
+        emissive: '#00f5d4',
+        emissiveIntensity: 2.4,
+        roughness: 0.16,
+      });
+      const crystalViolet = new THREE.MeshStandardMaterial({
+        color: '#2e1065',
+        emissive: '#7c3aed',
+        emissiveIntensity: 1.15,
+        roughness: 0.06,
+        metalness: 0.35,
+        transparent: true,
+        opacity: 0.86,
+      });
+
+      const base1 = new THREE.Mesh(new THREE.CylinderGeometry(3.55, 3.9, 0.44, 12), obsidianMat);
+      base1.position.y = 0.22;
+      root.add(base1);
+      const base2 = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.95, 0.38, 12), titaniumMat);
+      base2.position.y = 0.63;
+      root.add(base2);
+
+      const trimV = new THREE.Mesh(new THREE.TorusGeometry(3.12, 0.055, 10, 12), neonViolet);
+      trimV.rotation.x = Math.PI / 2;
+      trimV.position.y = 0.46;
+      root.add(trimV);
+
+      // 6 vertical axiomatic pillars around the 12-engine pedestal
+      for (let i = 0; i < 6; i++) {
+        const ang = (i / 6) * Math.PI * 2;
+        const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.28, 3.4, 0.42), obsidianMat);
+        pillar.position.set(Math.cos(ang) * 2.75, 2.0, Math.sin(ang) * 2.75);
+        pillar.rotation.y = -ang;
+        root.add(pillar);
+        const strip = new THREE.Mesh(
+          new THREE.BoxGeometry(0.06, 2.6, 0.06),
+          i % 2 === 0 ? neonViolet : neonCyan
+        );
+        strip.position.set(Math.cos(ang) * 2.5, 2.05, Math.sin(ang) * 2.5);
+        root.add(strip);
+      }
+
+      // Levitating Lean 4 Formal Kernel Core
+      const coreGroup = new THREE.Group();
+      coreGroup.position.y = 4.15;
+      const outerDodec = new THREE.Mesh(new THREE.DodecahedronGeometry(1.18, 0), crystalViolet);
+      coreGroup.add(outerDodec);
+      const innerOct = new THREE.Mesh(new THREE.OctahedronGeometry(0.54, 0), neonCyan);
+      coreGroup.add(innerOct);
+      const wireCage = new THREE.LineSegments(
+        new THREE.EdgesGeometry(new THREE.DodecahedronGeometry(1.26, 0)),
+        new THREE.LineBasicMaterial({ color: '#c084fc' })
+      );
+      coreGroup.add(wireCage);
+      root.add(coreGroup);
+      registerAnim(coreGroup, 'Anim_Float_Meridian');
+
+      // Dual orthogonal Meridian rings
+      const ringA = new THREE.Mesh(new THREE.TorusGeometry(2.15, 0.09, 14, 48), titaniumMat);
+      ringA.position.y = 4.15;
+      ringA.rotation.set(Math.PI / 3, 0.2, 0.4);
+      ringA.add(new THREE.Mesh(new THREE.TorusGeometry(2.15, 0.036, 8, 48), neonViolet));
+      root.add(ringA);
+      registerAnim(ringA, 'Anim_RingA_Meridian');
+
+      const ringB = new THREE.Mesh(new THREE.TorusGeometry(1.82, 0.08, 14, 48), obsidianMat);
+      ringB.position.y = 4.15;
+      ringB.rotation.set(-Math.PI / 3, -0.3, 0.3);
+      ringB.add(new THREE.Mesh(new THREE.TorusGeometry(1.82, 0.032, 8, 48), neonCyan));
+      root.add(ringB);
+      registerAnim(ringB, 'Anim_RingB_Meridian');
+    } else if (kind === 'nexus') {
       // NEXUS AI: Stepped Hexagonal Obsidian Router Core + Faceted Glass Neural Icosahedron + Dual Gyro Rings + Compute Blades
       const neonEmerald = new THREE.MeshStandardMaterial({
         color: '#00ff66',

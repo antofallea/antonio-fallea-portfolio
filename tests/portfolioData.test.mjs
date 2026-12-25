@@ -2,8 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { PROJECTS, ARCHIVE_PROJECTS, UI_COPY } from '../src/data/portfolioData.js'
 
-test('portfolio exposes 6 pinned flagship projects and 6 archive projects', () => {
-  assert.equal(PROJECTS.length, 6)
+test('portfolio exposes 7 flagship projects and 6 archive projects', () => {
+  assert.equal(PROJECTS.length, 7)
   assert.ok(PROJECTS.every((p) => p.pinned === true))
   assert.equal(ARCHIVE_PROJECTS.length, 6)
   assert.ok(ARCHIVE_PROJECTS.every((p) => p.pinned === false))
