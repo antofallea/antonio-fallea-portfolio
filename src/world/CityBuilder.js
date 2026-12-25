@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { Reflector } from 'three/addons/objects/Reflector.js';
 
 const BASE = import.meta.env.BASE_URL || '/';
 
@@ -20,6 +21,8 @@ export class CityBuilder {
     this.drones = [];
     this.mistSprites = [];
     this.aviationBeacons = [];
+    this.reflectorUniforms = null;
+    this.dataMotes = null;
     this.particles = null;
     this.waypointMesh = null;
     this.highlightedHub = null;
@@ -99,15 +102,16 @@ export class CityBuilder {
     addRoad(6.2, 98, -46, 0, true);
     addRoad(6.2, 98, 46, 0, true);
 
-    // Animated GLSL rain-ripple wet puddles scattered along avenues & plaza approaches
+    // Animated GLSL rain-ripple wet puddles scattered along avenues & monument approaches
     if (this.highQuality) {
       const puddleSpecs = [
         { x: -1.8, z: 10.5, rx: 3.4, rz: 2.2, rot: 0.2, tint: '#ff9b3d' },
         { x: 2.1, z: -10.8, rx: 3.8, rz: 2.5, rot: -0.4, tint: '#00ff66' },
+        { x: -10.2, z: -20.5, rx: 4.0, rz: 2.6, rot: 0.35, tint: '#a855f7' },
         { x: 11.2, z: -1.6, rx: 3.2, rz: 2.1, rot: 0.6, tint: '#10f5a8' },
         { x: -11.5, z: 1.8, rx: 3.5, rz: 2.4, rot: -0.3, tint: '#ff9b3d' },
         { x: 1.6, z: 22.0, rx: 4.2, rz: 2.6, rot: 0.15, tint: '#38bdf8' },
-        { x: -1.9, z: -22.5, rx: 4.0, rz: 2.5, rot: -0.25, tint: '#22d3aa' },
+        { x: -1.9, z: -22.5, rx: 4.0, rz: 2.5, rot: -0.25, tint: '#a855f7' },
         { x: 22.0, z: 1.4, rx: 3.8, rz: 2.3, rot: 0.5, tint: '#38bdf8' },
         { x: -22.0, z: -1.5, rx: 3.8, rz: 2.3, rot: -0.5, tint: '#f59e0b' },
         { x: 18.0, z: -18.5, rx: 3.6, rz: 2.6, rot: 0.9, tint: '#00ff66' },
@@ -137,7 +141,7 @@ export class CityBuilder {
 
       const cap = new THREE.Mesh(
         this.assets.getCylinderGeometry(0.11, 0.11, 0.05, 8),
-        this.assets.materials.neonAmber
+        i % 3 === 0 ? this.assets.materials.neonViolet : this.assets.materials.neonAmber
       );
       cap.position.set(bx, 0.94, bz);
       this.world.add(cap);
@@ -153,29 +157,113 @@ export class CityBuilder {
     );
     plazaDisc.receiveShadow = this.highQuality;
 
-    // Restrained inlaid phosphor-green & amber perimeter telemetry rings
+    // Real-time planar mirror wet-reflection glaze with live rain-ripple distortion over the Central Plaza
+    if (this.highQuality) {
+      const mirrorGeo = new THREE.CircleGeometry(11.12, 48);
+      const wetReflectorShader = {
+        name: 'WetPlazaReflectorShader',
+        uniforms: {
+          color: { value: null },
+          tDiffuse: { value: null },
+          textureMatrix: { value: null },
+          uTime: { value: 0 },
+        },
+        vertexShader: `
+          uniform mat4 textureMatrix;
+          varying vec4 vProjUv;
+          varying vec2 vLocalUv;
+          void main() {
+            vProjUv = textureMatrix * vec4(position, 1.0);
+            vLocalUv = uv;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: `
+          uniform vec3 color;
+          uniform sampler2D tDiffuse;
+          uniform float uTime;
+          varying vec4 vProjUv;
+          varying vec2 vLocalUv;
+
+          void main() {
+            vec2 centered = vLocalUv * 2.0 - 1.0;
+            float r = length(centered);
+            float radialFade = smoothstep(1.0, 0.72, r);
+            // Subtle raindrop shimmer perturbing the planar reflection UVs
+            float waveA = sin(vLocalUv.x * 48.0 + uTime * 2.6) * cos(vLocalUv.y * 48.0 - uTime * 2.1);
+            float waveB = sin((vLocalUv.x - vLocalUv.y) * 34.0 + uTime * 3.1);
+            vec4 proj = vProjUv;
+            proj.x += (waveA * 0.045 + waveB * 0.03) * proj.w * 0.14;
+            proj.y += (waveB * 0.045 - waveA * 0.03) * proj.w * 0.14;
+
+            vec4 refl = texture2DProj(tDiffuse, proj);
+            vec3 wetTint = refl.rgb * color * 1.15;
+            // Subtle rain sheen stronger in damp puddle patches
+            float puddlePatch = 0.65 + 0.35 * sin(vLocalUv.x * 12.0 + 1.2) * cos(vLocalUv.y * 11.0 - 0.6);
+            float alpha = radialFade * puddlePatch * 0.28;
+            gl_FragColor = vec4(wetTint, alpha);
+          }
+        `,
+      };
+
+      const reflector = new Reflector(mirrorGeo, {
+        clipBias: 0.004,
+        textureWidth: 512,
+        textureHeight: 512,
+        color: 0x627c86,
+        shader: wetReflectorShader,
+      });
+      reflector.rotation.x = -Math.PI / 2;
+      reflector.position.y = 0.116;
+      reflector.material.transparent = true;
+      reflector.material.depthWrite = false;
+      this.reflectorUniforms = reflector.material.uniforms;
+      this.world.add(reflector);
+    }
+
+    // Restrained inlaid phosphor-green, violet & amber perimeter telemetry rings
     const ringOuter = new THREE.Mesh(
       new THREE.RingGeometry(11.16, 11.34, 64),
-      new THREE.MeshBasicMaterial({ color: '#00ff66', transparent: true, opacity: 0.62, side: THREE.DoubleSide })
+      new THREE.MeshBasicMaterial({ color: '#00ff66', transparent: true, opacity: 0.68, side: THREE.DoubleSide })
     );
     ringOuter.rotation.x = -Math.PI / 2;
-    ringOuter.position.y = 0.12;
+    ringOuter.position.y = 0.125;
     this.world.add(ringOuter);
+
+    const ringMid = new THREE.Mesh(
+      new THREE.RingGeometry(8.92, 8.98, 64),
+      new THREE.MeshBasicMaterial({ color: '#a855f7', transparent: true, opacity: 0.42, side: THREE.DoubleSide })
+    );
+    ringMid.rotation.x = -Math.PI / 2;
+    ringMid.position.y = 0.125;
+    this.world.add(ringMid);
 
     const ringInner = new THREE.Mesh(
       new THREE.RingGeometry(6.38, 6.48, 48),
-      new THREE.MeshBasicMaterial({ color: '#f59e0b', transparent: true, opacity: 0.54, side: THREE.DoubleSide })
+      new THREE.MeshBasicMaterial({ color: '#f59e0b', transparent: true, opacity: 0.56, side: THREE.DoubleSide })
     );
     ringInner.rotation.x = -Math.PI / 2;
-    ringInner.position.y = 0.125;
+    ringInner.position.y = 0.128;
     this.world.add(ringInner);
 
     // 4 Live-Updating Tactical Server Terminal Kiosks mounted facing each cardinal approach
+    const meridianKioskLines = [
+      'root@axiom:~# meridian lean-audit lean/PvsNP',
+      '  [OK] 11 modules · 92/92 theorems verified',
+      '  [OK] 0 sorry · 0 custom axioms (#print axioms)',
+      '  ✓ BSWTradeoff.thm33 · CookLevin.3SAT',
+      '  ✓ CircuitLowerBounds.PARITY (2^(n-1))',
+      'root@axiom:~# meridian williams-bench -n 18',
+      '  [OK] 6,009x speedup vs 2^18 · 0 mismatches',
+      'root@axiom:~# meridian mcp --tools',
+      '  [OK] 17 stdio tools · TensorBlock MCP INDEX',
+      '  # Press [T] shell · [V] Netrunner Vision',
+    ];
     const kioskSpecs = [
-      { x: 0, z: 6.8, rotY: 0, label: 'TTY0 // NEXUS_ROUTER' },
-      { x: 0, z: -6.8, rotY: Math.PI, label: 'TTY1 // CHRONOWEAVE_MCP' },
-      { x: 6.8, z: 0, rotY: Math.PI / 2, label: 'TTY2 // VAULTCLOUD_WG0' },
-      { x: -6.8, z: 0, rotY: -Math.PI / 2, label: 'TTY3 // CYBERDECK_KVM' },
+      { x: 0, z: 6.8, rotY: 0, label: 'TTY0 // MERIDIAN_LEAN4', color: '#a855f7', lines: meridianKioskLines },
+      { x: 0, z: -6.8, rotY: Math.PI, label: 'TTY1 // NEXUS_ROUTER', color: '#00ff66', lines: null },
+      { x: 6.8, z: 0, rotY: Math.PI / 2, label: 'TTY2 // VAULTCLOUD_WG0', color: '#38bdf8', lines: null },
+      { x: -6.8, z: 0, rotY: -Math.PI / 2, label: 'TTY3 // CYBERDECK_KVM', color: '#f59e0b', lines: null },
     ];
     for (const k of kioskSpecs) {
       const kGroup = new THREE.Group();
@@ -191,7 +279,7 @@ export class CityBuilder {
       post.position.y = 0.36;
       kGroup.add(post);
 
-      const screenTex = this.assets.createLiveTerminalTexture(k.label, '#00ff66');
+      const screenTex = this.assets.createLiveTerminalTexture(k.label, k.color, k.lines);
       const screen = new THREE.Mesh(
         this.assets.getPlaneGeometry(2.38, 1.48),
         new THREE.MeshBasicMaterial({ map: screenTex })
@@ -200,6 +288,117 @@ export class CityBuilder {
       kGroup.add(screen);
 
       this.world.add(kGroup);
+    }
+  }
+
+  buildDataConduits(projects) {
+    // Live GLSL fiber-optic network conduits inlaid from Central Citadel to every Flagship monument
+    for (let i = 0; i < projects.length; i++) {
+      const p = projects[i];
+      const start = new THREE.Vector3(0, 0, 0);
+      const end = new THREE.Vector3(p.position.x, 0, p.position.z);
+      const dir = end.clone().sub(start);
+      const totalLen = dir.length();
+      if (totalLen < 12) continue;
+
+      dir.normalize();
+      const segStart = start.clone().addScaledVector(dir, 11.4);
+      const segEnd = end.clone().addScaledVector(dir, -4.5);
+      const segLen = segStart.distanceTo(segEnd);
+      if (segLen < 2.0) continue;
+
+      const mid = segStart.clone().add(segEnd).multiplyScalar(0.5);
+      const yaw = Math.atan2(dir.x, dir.z);
+
+      const mat = this.assets.createDataConduitMaterial(p.colorHex, 0.42 + (i % 3) * 0.14);
+      const strip = new THREE.Mesh(new THREE.PlaneGeometry(0.42, segLen), mat);
+      strip.rotation.x = -Math.PI / 2;
+      strip.rotation.z = -yaw;
+      strip.position.set(mid.x, 0.085, mid.z);
+      this.world.add(strip);
+    }
+  }
+
+  buildSkyHolograms() {
+    if (!this.highQuality) return;
+    // Giant translucent cyber-noir holographic telemetry boards mounted high across the skyline
+    const boards = [
+      {
+        x: -22,
+        y: 23,
+        z: -48,
+        rotY: 0.22,
+        w: 16,
+        h: 8,
+        header: 'SEC-02 // FORMAL KERNEL',
+        title: 'MERIDIAN + AXIOM',
+        lines: [
+          '> LEAN 4.16.0 : 92/92 VERIFIED PROOFS (0 SORRY)',
+          '> ENGINES     : 12 EXACT SYMBOLIC + MCTS PUCT',
+          '> WILLIAMS    : 6,009x 3-SAT SPEEDUP (n=18)',
+          '> MCP SERVER  : 17 STDIO TOOLS // INDEXED 4x',
+        ],
+        color: '#a855f7',
+      },
+      {
+        x: 34,
+        y: 24,
+        z: -44,
+        rotY: -0.42,
+        w: 15,
+        h: 7.5,
+        header: 'SEC-01 // AI INFERENCE',
+        title: 'NEXUS AI + CHRONOWEAVE',
+        lines: [
+          '> BUDGET ROUTER : -59.8% TOKENS · RUST/C++ FFI',
+          '> RTX 4050 GPU  : 256 -> 16 BURST COALESCING',
+          '> CHRONOWEAVE   : 0.979 TRUSTED@1 · 0.057ms',
+          '> AWESOME-MCP   : MERGED (TENSORBLOCK/ABORDAGE)',
+        ],
+        color: '#00ff66',
+      },
+      {
+        x: 46,
+        y: 22,
+        z: 24,
+        rotY: -1.18,
+        w: 14,
+        h: 7,
+        header: 'SEC-03 // CLOUD & VPN',
+        title: 'VAULTCLOUD WG0',
+        lines: [
+          '> THROUGHPUT : 571 REQ/S · 30.7ms p50 LATENCY',
+          '> WIREGUARD  : X25519 QR PEER PROVISIONING',
+          '> STORAGE    : LIVE LSBLK HOT-MIGRATION',
+          '> CLIENTS    : GHCR DOCKER · PWA · FLUTTER',
+        ],
+        color: '#38bdf8',
+      },
+      {
+        x: -46,
+        y: 22,
+        z: 24,
+        rotY: 1.18,
+        w: 14,
+        h: 7,
+        header: 'SEC-04 // OFFSEC LAB',
+        title: 'CYBERDECK KVM',
+        lines: [
+          '> HYPERVISOR : KALI KVM/QEMU · 10.66.66.0/24',
+          '> DISPLAY    : 3D MATRIX ENGINE v3 (GTK4)',
+          '> TELEMETRY  : GNOME SHELL 50 ESM LIVE HUD',
+          '> ROLLBACK   : MAKE INSTALL / CLEAN UNINSTALL',
+        ],
+        color: '#f59e0b',
+      },
+    ];
+
+    for (const b of boards) {
+      const mat = this.assets.createSkyHoloMaterial(b.header, b.title, b.lines, b.color);
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(b.w, b.h), mat);
+      mesh.position.set(b.x, b.y, b.z);
+      mesh.rotation.y = b.rotY;
+      this.world.add(mesh);
     }
   }
 
@@ -234,10 +433,10 @@ export class CityBuilder {
 
   async buildDistrictGates() {
     const gateSpecs = [
-      { x: 0, z: -15.5, rotY: 0, title: 'SEC-01 // NORTH', sub: 'NEXUS AI · CHRONOWEAVE · RIS LAB', color: '#00ff66' },
+      { x: 0, z: -15.5, rotY: 0, title: 'SEC-01 // NORTH', sub: 'MERIDIAN LEAN 4 · NEXUS AI · CHRONOWEAVE', color: '#a855f7' },
       { x: 0, z: 15.5, rotY: Math.PI, title: 'SEC-02 // SOUTH', sub: 'VAULTCLOUD · CYBERDECK · CITADEL', color: '#38bdf8' },
       { x: 15.5, z: 0, rotY: -Math.PI / 2, title: 'SEC-03 // EAST', sub: 'AI INFERENCE · CLOUD & VPN', color: '#10f5a8' },
-      { x: -15.5, z: 0, rotY: Math.PI / 2, title: 'SEC-04 // WEST', sub: 'RESEARCH LAB · OFFSEC KVM', color: '#f59e0b' },
+      { x: -15.5, z: 0, rotY: Math.PI / 2, title: 'SEC-04 // WEST', sub: 'FORMAL VERIFICATION · OFFSEC KVM', color: '#f59e0b' },
     ];
 
     for (const g of gateSpecs) {
@@ -266,15 +465,19 @@ export class CityBuilder {
     const root = new THREE.Group();
     const animNodes = [];
 
-    const obsidianMat = new THREE.MeshStandardMaterial({
-      color: '#0e141a',
-      roughness: 0.24,
-      metalness: 0.86,
+    const obsidianMat = new THREE.MeshPhysicalMaterial({
+      color: '#0c1218',
+      roughness: 0.22,
+      metalness: 0.88,
+      clearcoat: this.highQuality ? 0.65 : 0.0,
+      clearcoatRoughness: 0.14,
     });
-    const titaniumMat = new THREE.MeshStandardMaterial({
-      color: '#24303a',
-      roughness: 0.28,
-      metalness: 0.92,
+    const titaniumMat = new THREE.MeshPhysicalMaterial({
+      color: '#24303c',
+      roughness: 0.24,
+      metalness: 0.94,
+      clearcoat: this.highQuality ? 0.72 : 0.0,
+      clearcoatRoughness: 0.12,
     });
 
     const registerAnim = (node, name) => {
@@ -290,91 +493,185 @@ export class CityBuilder {
     };
 
     if (kind === 'meridian') {
-      // MERIDIAN + AXIOM: 12-Engine Obsidian Pedestal + Levitating Violet/Emerald Lean 4 Kernel + Dual Meridian Rings + Theorem Nodes
+      // CROWN JEWEL: MERIDIAN + AXIOM — 12-Engine Altar + Iridescent Lean 4 Kernel + Triple Meridian Astrolabe + 12 Theorem Shards
       const neonViolet = new THREE.MeshStandardMaterial({
         color: '#a855f7',
         emissive: '#a855f7',
-        emissiveIntensity: 2.7,
-        roughness: 0.14,
+        emissiveIntensity: 3.0,
+        roughness: 0.12,
       });
       const neonCyan = new THREE.MeshStandardMaterial({
         color: '#00f5d4',
         emissive: '#00f5d4',
+        emissiveIntensity: 2.7,
+        roughness: 0.14,
+      });
+      const neonEmerald = new THREE.MeshStandardMaterial({
+        color: '#00ff66',
+        emissive: '#00ff66',
         emissiveIntensity: 2.4,
         roughness: 0.16,
       });
-      const crystalViolet = new THREE.MeshStandardMaterial({
+      const crystalViolet = new THREE.MeshPhysicalMaterial({
         color: '#2e1065',
         emissive: '#7c3aed',
-        emissiveIntensity: 1.15,
-        roughness: 0.06,
-        metalness: 0.35,
+        emissiveIntensity: 1.35,
+        roughness: 0.05,
+        metalness: 0.25,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.06,
+        iridescence: this.highQuality ? 0.85 : 0.0,
         transparent: true,
-        opacity: 0.86,
+        opacity: 0.88,
       });
 
-      const base1 = new THREE.Mesh(new THREE.CylinderGeometry(3.55, 3.9, 0.44, 12), obsidianMat);
+      // Stepped 12-sided altar (12 exact engines)
+      const base1 = new THREE.Mesh(new THREE.CylinderGeometry(3.65, 4.05, 0.44, 12), obsidianMat);
       base1.position.y = 0.22;
       root.add(base1);
-      const base2 = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.95, 0.38, 12), titaniumMat);
-      base2.position.y = 0.63;
+      const base2 = new THREE.Mesh(new THREE.CylinderGeometry(2.75, 3.1, 0.4, 12), titaniumMat);
+      base2.position.y = 0.64;
       root.add(base2);
 
-      const trimV = new THREE.Mesh(new THREE.TorusGeometry(3.12, 0.055, 10, 12), neonViolet);
+      const trimV = new THREE.Mesh(new THREE.TorusGeometry(3.22, 0.06, 10, 12), neonViolet);
       trimV.rotation.x = Math.PI / 2;
-      trimV.position.y = 0.46;
+      trimV.position.y = 0.47;
       root.add(trimV);
 
-      // 6 vertical axiomatic pillars around the 12-engine pedestal
+      const trimC = new THREE.Mesh(new THREE.TorusGeometry(2.35, 0.042, 10, 12), neonCyan);
+      trimC.rotation.x = Math.PI / 2;
+      trimC.position.y = 0.86;
+      root.add(trimC);
+
+      // 12 illuminated exact-engine indicator nodes around the stepped altar
+      for (let e = 0; e < 12; e++) {
+        const ang = (e / 12) * Math.PI * 2;
+        const nodeMat = e % 3 === 0 ? neonViolet : e % 3 === 1 ? neonCyan : neonEmerald;
+        const node = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.18, 0.14), nodeMat);
+        node.position.set(Math.cos(ang) * 3.45, 0.56, Math.sin(ang) * 3.45);
+        node.rotation.y = -ang;
+        root.add(node);
+      }
+
+      // 6 angular armored axiomatic pylons with vertical energy conduits
       for (let i = 0; i < 6; i++) {
         const ang = (i / 6) * Math.PI * 2;
-        const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.28, 3.4, 0.42), obsidianMat);
-        pillar.position.set(Math.cos(ang) * 2.75, 2.0, Math.sin(ang) * 2.75);
+        const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.32, 3.8, 0.48), obsidianMat);
+        pillar.position.set(Math.cos(ang) * 2.85, 2.2, Math.sin(ang) * 2.85);
         pillar.rotation.y = -ang;
         root.add(pillar);
+
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.52, 0.42), titaniumMat);
+        cap.position.set(Math.cos(ang) * 2.66, 4.25, Math.sin(ang) * 2.66);
+        cap.rotation.y = -ang;
+        root.add(cap);
+
         const strip = new THREE.Mesh(
-          new THREE.BoxGeometry(0.06, 2.6, 0.06),
+          new THREE.BoxGeometry(0.065, 2.9, 0.065),
           i % 2 === 0 ? neonViolet : neonCyan
         );
-        strip.position.set(Math.cos(ang) * 2.5, 2.05, Math.sin(ang) * 2.5);
+        strip.position.set(Math.cos(ang) * 2.55, 2.25, Math.sin(ang) * 2.55);
         root.add(strip);
       }
 
-      // Levitating Lean 4 Formal Kernel Core
+      // Central levitating refractive Lean 4 Formal Kernel Core
       const coreGroup = new THREE.Group();
-      coreGroup.position.y = 4.15;
-      const outerDodec = new THREE.Mesh(new THREE.DodecahedronGeometry(1.18, 0), crystalViolet);
+      coreGroup.position.y = 4.35;
+      const outerDodec = new THREE.Mesh(new THREE.DodecahedronGeometry(1.26, 0), crystalViolet);
       coreGroup.add(outerDodec);
-      const innerOct = new THREE.Mesh(new THREE.OctahedronGeometry(0.54, 0), neonCyan);
+      const innerOct = new THREE.Mesh(new THREE.OctahedronGeometry(0.58, 0), neonCyan);
       coreGroup.add(innerOct);
       const wireCage = new THREE.LineSegments(
-        new THREE.EdgesGeometry(new THREE.DodecahedronGeometry(1.26, 0)),
-        new THREE.LineBasicMaterial({ color: '#c084fc' })
+        new THREE.EdgesGeometry(new THREE.DodecahedronGeometry(1.36, 0)),
+        new THREE.LineBasicMaterial({ color: '#d8b4fe' })
       );
       coreGroup.add(wireCage);
       root.add(coreGroup);
       registerAnim(coreGroup, 'Anim_Float_Meridian');
 
-      // Dual orthogonal Meridian rings
-      const ringA = new THREE.Mesh(new THREE.TorusGeometry(2.15, 0.09, 14, 48), titaniumMat);
-      ringA.position.y = 4.15;
+      // Triple orthogonal Astrolabe / Meridian gyroscopic rings
+      const ringA = new THREE.Mesh(new THREE.TorusGeometry(2.26, 0.095, 14, 56), titaniumMat);
+      ringA.position.y = 4.35;
       ringA.rotation.set(Math.PI / 3, 0.2, 0.4);
-      ringA.add(new THREE.Mesh(new THREE.TorusGeometry(2.15, 0.036, 8, 48), neonViolet));
+      ringA.add(new THREE.Mesh(new THREE.TorusGeometry(2.26, 0.038, 8, 56), neonViolet));
       root.add(ringA);
       registerAnim(ringA, 'Anim_RingA_Meridian');
 
-      const ringB = new THREE.Mesh(new THREE.TorusGeometry(1.82, 0.08, 14, 48), obsidianMat);
-      ringB.position.y = 4.15;
+      const ringB = new THREE.Mesh(new THREE.TorusGeometry(1.92, 0.085, 14, 56), obsidianMat);
+      ringB.position.y = 4.35;
       ringB.rotation.set(-Math.PI / 3, -0.3, 0.3);
-      ringB.add(new THREE.Mesh(new THREE.TorusGeometry(1.82, 0.032, 8, 48), neonCyan));
+      ringB.add(new THREE.Mesh(new THREE.TorusGeometry(1.92, 0.034, 8, 56), neonCyan));
       root.add(ringB);
       registerAnim(ringB, 'Anim_RingB_Meridian');
+
+      const ringC = new THREE.Mesh(new THREE.TorusGeometry(1.58, 0.04, 10, 48), neonEmerald);
+      ringC.position.y = 4.35;
+      ringC.rotation.set(0.25, 0.8, -0.65);
+      root.add(ringC);
+      registerAnim(ringC, 'Anim_Spin_MeridianRingC');
+
+      // Orbiting constellation of 12 translucent Theorem Shards (representing the 92 verified theorems)
+      const shardOrbit = new THREE.Group();
+      shardOrbit.position.y = 5.9;
+      for (let s = 0; s < 12; s++) {
+        const ang = (s / 12) * Math.PI * 2;
+        const r = 1.65 + (s % 2) * 0.42;
+        const shard = new THREE.Mesh(
+          new THREE.OctahedronGeometry(0.16, 0),
+          s % 2 === 0 ? neonCyan : neonViolet
+        );
+        shard.scale.set(0.65, 1.55, 0.65);
+        shard.position.set(Math.cos(ang) * r, Math.sin(s * 1.4) * 0.38, Math.sin(ang) * r);
+        shardOrbit.add(shard);
+      }
+      root.add(shardOrbit);
+      registerAnim(shardOrbit, 'Anim_Spin_Theorems');
+
+      // Subtle holographic upward proof-tree projection cone
+      const proofCone = new THREE.Mesh(
+        new THREE.ConeGeometry(1.75, 2.5, 6, 1, true),
+        new THREE.MeshBasicMaterial({
+          color: '#a855f7',
+          wireframe: true,
+          transparent: true,
+          opacity: 0.28,
+        })
+      );
+      proofCone.position.y = 6.2;
+      proofCone.rotation.x = Math.PI;
+      root.add(proofCone);
+      registerAnim(proofCone, 'Anim_Spin_ProofTree');
+
+      // Dedicated front-mounted Lean 4 live kernel readout console
+      const leanLines = [
+        'root@meridian:~# axiom verify lean/PvsNP',
+        '  ✓ Foundations.lean        (20 theorems)',
+        '  ✓ CircuitLowerBounds.lean (9 · PARITY 2^n)',
+        '  ✓ CookLevin.lean          (3 · 3-SAT)',
+        '  ✓ BSWTradeoff.lean        (9 · Thm 3.3)',
+        '  ✓ WilliamsMethod.lean     (7 · branchSAT)',
+        '  ✓ Barriers.lean           (7 · BGS/RR/AW)',
+        '  [OK] 92/92 VERIFIED · 0 sorry · 0 axioms',
+        '  [OK] 17 MCP TOOLS · TENSORBLOCK INDEXED',
+      ];
+      const consoleTex = this.assets.createLiveTerminalTexture('AXIOM // LEAN 4.16.0', '#a855f7', leanLines);
+      const consoleStand = new THREE.Mesh(new THREE.BoxGeometry(1.7, 1.15, 0.16), obsidianMat);
+      consoleStand.position.set(0, 1.15, 3.72);
+      consoleStand.rotation.x = -0.22;
+      root.add(consoleStand);
+      const consoleScreen = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.56, 0.98),
+        new THREE.MeshBasicMaterial({ map: consoleTex })
+      );
+      consoleScreen.position.set(0, 1.16, 3.81);
+      consoleScreen.rotation.x = -0.22;
+      root.add(consoleScreen);
     } else if (kind === 'nexus') {
       // NEXUS AI: Stepped Hexagonal Obsidian Router Core + Faceted Glass Neural Icosahedron + Dual Gyro Rings + Compute Blades
       const neonEmerald = new THREE.MeshStandardMaterial({
         color: '#00ff66',
         emissive: '#00ff66',
-        emissiveIntensity: 2.6,
+        emissiveIntensity: 2.7,
         roughness: 0.14,
       });
       const neonAmber = new THREE.MeshStandardMaterial({
@@ -383,14 +680,15 @@ export class CityBuilder {
         emissiveIntensity: 2.4,
         roughness: 0.16,
       });
-      const smokedGlassMat = new THREE.MeshStandardMaterial({
+      const smokedGlassMat = new THREE.MeshPhysicalMaterial({
         color: '#102820',
         emissive: '#00c853',
-        emissiveIntensity: 0.95,
-        roughness: 0.06,
-        metalness: 0.35,
+        emissiveIntensity: 1.0,
+        roughness: 0.05,
+        metalness: 0.32,
+        clearcoat: 1.0,
         transparent: true,
-        opacity: 0.84,
+        opacity: 0.86,
       });
 
       const base1 = new THREE.Mesh(new THREE.CylinderGeometry(3.5, 3.85, 0.44, 6), obsidianMat);
@@ -410,7 +708,6 @@ export class CityBuilder {
       trimAmber.position.y = 0.84;
       root.add(trimAmber);
 
-      // 4 armored carbon-steel routing pylons
       for (let i = 0; i < 4; i++) {
         const ang = (i / 4) * Math.PI * 2 + Math.PI / 4;
         const pylon = new THREE.Mesh(new THREE.BoxGeometry(0.42, 3.6, 0.62), obsidianMat);
@@ -431,7 +728,6 @@ export class CityBuilder {
         root.add(blade);
       }
 
-      // Levitating faceted neural routing core (outer smoked glass icosahedron + glowing amber/emerald inner core + edge cage)
       const coreGroup = new THREE.Group();
       coreGroup.position.y = 4.0;
       const outerIco = new THREE.Mesh(new THREE.IcosahedronGeometry(1.22, 0), smokedGlassMat);
@@ -446,24 +742,20 @@ export class CityBuilder {
       root.add(coreGroup);
       registerAnim(coreGroup, 'Anim_Float_Nexus');
 
-      // Dual interlocking brushed-titanium gyroscopic calibration rings
       const gyroA = new THREE.Mesh(new THREE.TorusGeometry(2.12, 0.11, 14, 48), titaniumMat);
       gyroA.position.y = 4.0;
       gyroA.rotation.set(0.68, 0.25, 0.35);
-      const gyroAGlow = new THREE.Mesh(new THREE.TorusGeometry(2.12, 0.038, 8, 48), neonEmerald);
-      gyroA.add(gyroAGlow);
+      gyroA.add(new THREE.Mesh(new THREE.TorusGeometry(2.12, 0.038, 8, 48), neonEmerald));
       root.add(gyroA);
       registerAnim(gyroA, 'Anim_RingA_Nexus');
 
       const gyroB = new THREE.Mesh(new THREE.TorusGeometry(1.78, 0.09, 14, 48), obsidianMat);
       gyroB.position.y = 4.0;
       gyroB.rotation.set(-0.72, 0.35, -0.45);
-      const gyroBGlow = new THREE.Mesh(new THREE.TorusGeometry(1.78, 0.032, 8, 48), neonAmber);
-      gyroB.add(gyroBGlow);
+      gyroB.add(new THREE.Mesh(new THREE.TorusGeometry(1.78, 0.032, 8, 48), neonAmber));
       root.add(gyroB);
       registerAnim(gyroB, 'Anim_RingB_Nexus');
 
-      // 3 orbiting GPU/Rust compute blades above the rings
       const bladeOrbit = new THREE.Group();
       bladeOrbit.position.y = 5.65;
       for (let b = 0; b < 3; b++) {
@@ -480,19 +772,19 @@ export class CityBuilder {
       root.add(bladeOrbit);
       registerAnim(bladeOrbit, 'Anim_Spin_Blades');
     } else if (kind === 'vaultcloud') {
-      // VaultCloud: Hexagonal Obsidian Pedestal + Sapphire Crystal Core + WireGuard Rings + Floating Disk Platters
       const neonBlue = new THREE.MeshStandardMaterial({
         color: '#38bdf8',
         emissive: '#38bdf8',
-        emissiveIntensity: 2.6,
+        emissiveIntensity: 2.7,
         roughness: 0.15,
       });
-      const crystalMat = new THREE.MeshStandardMaterial({
+      const crystalMat = new THREE.MeshPhysicalMaterial({
         color: '#60a5fa',
         emissive: '#1d4ed8',
-        emissiveIntensity: 1.5,
-        roughness: 0.08,
-        metalness: 0.28,
+        emissiveIntensity: 1.55,
+        roughness: 0.06,
+        metalness: 0.25,
+        clearcoat: 1.0,
         transparent: true,
         opacity: 0.88,
       });
@@ -552,25 +844,25 @@ export class CityBuilder {
       root.add(diskOrbit);
       registerAnim(diskOrbit, 'Anim_Spin_Disks');
     } else {
-      // CyberDeck Pentest OS: Octagonal Tactical Pedestal + Matrix Green Core Cube + Virtualization Rings
       const neonGreen = new THREE.MeshStandardMaterial({
         color: '#00ff41',
         emissive: '#00ff41',
-        emissiveIntensity: 2.7,
+        emissiveIntensity: 2.8,
         roughness: 0.14,
       });
       const neonAmber = new THREE.MeshStandardMaterial({
         color: '#f59e0b',
         emissive: '#f59e0b',
-        emissiveIntensity: 2.3,
+        emissiveIntensity: 2.4,
         roughness: 0.16,
       });
-      const coreCubeMat = new THREE.MeshStandardMaterial({
+      const coreCubeMat = new THREE.MeshPhysicalMaterial({
         color: '#071a12',
         emissive: '#00c835',
-        emissiveIntensity: 0.75,
-        roughness: 0.12,
+        emissiveIntensity: 0.85,
+        roughness: 0.1,
         metalness: 0.85,
+        clearcoat: 1.0,
       });
 
       const base1 = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.75, 0.42, 8), obsidianMat);
@@ -615,8 +907,7 @@ export class CityBuilder {
       const armorRing = new THREE.Mesh(new THREE.TorusGeometry(2.1, 0.14, 12, 36), titaniumMat);
       armorRing.position.y = 3.9;
       armorRing.rotation.set(0.85, 0.25, 0.2);
-      const armorGlow = new THREE.Mesh(new THREE.TorusGeometry(2.1, 0.045, 8, 36), neonGreen);
-      armorRing.add(armorGlow);
+      armorRing.add(new THREE.Mesh(new THREE.TorusGeometry(2.1, 0.045, 8, 36), neonGreen));
       root.add(armorRing);
       registerAnim(armorRing, 'Anim_RingA_KVM');
 
@@ -651,13 +942,12 @@ export class CityBuilder {
     modelWrap.add(model);
     this.registerAnimNodes(animNodes, idx * 1.15);
 
-    // Illuminated walkable plaza halo ring on the ground
     const groundRing = new THREE.Mesh(
       new THREE.RingGeometry(4.2, 4.5, 48),
       new THREE.MeshBasicMaterial({
         color: project.color,
         transparent: true,
-        opacity: 0.76,
+        opacity: 0.78,
         side: THREE.DoubleSide,
         depthWrite: false,
       })
@@ -666,50 +956,48 @@ export class CityBuilder {
     groundRing.position.y = 0.05;
     group.add(groundRing);
 
-    // Subtle skyward translucent light spire for long-distance flagship wayfinding
     const beam = new THREE.Mesh(
-      this.assets.getCylinderGeometry(0.16, 1.15, 22, 16, true),
+      this.assets.getCylinderGeometry(0.16, 1.15, 24, 16, true),
       new THREE.MeshBasicMaterial({
         color: project.color,
         transparent: true,
-        opacity: 0.078,
+        opacity: 0.085,
         side: THREE.DoubleSide,
         depthWrite: false,
       })
     );
-    beam.position.y = 11.2;
+    beam.position.y = 12.0;
     group.add(beam);
 
-    // Crisp floating tactical nameplate with live signal badge (e.g. "⑂ FORKED · AWESOME-MCP")
     const label = this.createBillboardLabel(
       project.short,
       project.primaryLang,
       project.colorHex,
       project.index,
       project.holoSignal || '',
-      8.7
+      project.procedural === 'meridian' ? 9.3 : 8.7
     );
     group.add(label);
 
     const hitMesh = new THREE.Mesh(
-      this.assets.getCylinderGeometry(4.3, 4.3, 8.6, 12),
+      this.assets.getCylinderGeometry(4.4, 4.4, 9.0, 12),
       new THREE.MeshBasicMaterial({ visible: false })
     );
-    hitMesh.position.y = 4.3;
+    hitMesh.position.y = 4.5;
     hitMesh.userData = { targetPlace: project, hubGroup: group };
     group.add(hitMesh);
     this.clickables.push(hitMesh);
 
     if (this.highQuality) {
-      const pLight = new THREE.PointLight(project.color, 6.2, 18, 2);
-      pLight.position.set(0, 5.4, 0);
+      const pLight = new THREE.PointLight(project.color, 6.8, 20, 2);
+      pLight.position.set(0, 5.6, 0);
       group.add(pLight);
     }
 
     group.userData = { project, groundRing, beam, label, visited: false };
     this.hubs.push(group);
     this.world.add(group);
-    this.addColliderCircle(project.position.x, project.position.z, 3.9);
+    this.addColliderCircle(project.position.x, project.position.z, 4.1);
   }
 
   async buildInfoPavilion(infoPlace) {
@@ -740,7 +1028,7 @@ export class CityBuilder {
 
     const label = this.createBillboardLabel(
       'WHOAMI // ANTONIO',
-      'CS · SYSTEMS & AI',
+      'CS · OS TA · AI',
       infoPlace.colorHex,
       'HQ',
       'CV + LINKS',
@@ -770,8 +1058,6 @@ export class CityBuilder {
   }
 
   buildArchiveVault(vaultPlace) {
-    // Discreet, low-profile brutalist server bunker tucked into the shadowy NW perimeter (-36, -35)
-    // Intentionally has NO tall light spire so it stays subtle & hidden until discovered!
     const group = new THREE.Group();
     group.position.copy(vaultPlace.position);
 
@@ -780,7 +1066,6 @@ export class CityBuilder {
     bunker.rotation.y = angleToCenter;
     group.add(bunker);
 
-    // Low concrete pad & dark steel blast walls
     const pad = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.24, 4.6), this.assets.materials.darkSteel);
     pad.position.y = 0.12;
     pad.receiveShadow = this.highQuality;
@@ -803,7 +1088,6 @@ export class CityBuilder {
       bunker.add(wing);
     }
 
-    // Recessed dim amber CRT archive console
     const archiveLines = [
       'root@sec99:~# mount /var/archive/unito',
       '  [OK] archive vault mounted (read-only)',
@@ -823,7 +1107,6 @@ export class CityBuilder {
     screen.position.set(0, 1.75, -1.48);
     bunker.add(screen);
 
-    // Subtle low-contrast ground ring
     const groundRing = new THREE.Mesh(
       new THREE.RingGeometry(3.45, 3.65, 32),
       new THREE.MeshBasicMaterial({
@@ -838,7 +1121,6 @@ export class CityBuilder {
     groundRing.position.y = 0.05;
     group.add(groundRing);
 
-    // Low-key floating sign (smaller & lower than flagship monuments)
     const label = this.createBillboardLabel(
       '/VAR/ARCHIVE',
       'UNITO & LEGACY VAULT',
@@ -866,12 +1148,12 @@ export class CityBuilder {
   }
 
   async buildArchitecturalSkyline() {
-    // Carefully spaced interior brutalist towers — guaranteed >= 14m clear of all 6 flagships & hidden vault
+    // Carefully spaced interior brutalist towers — guaranteed clear sightlines for all 7 flagships (incl. MERIDIAN at -14,-26)
     const interiorTowers = [
-      { x: 13, z: -36, model: 'city_tower_a.glb', scale: [1.05, 1.15, 1.05], rot: 0, w: 6.8, d: 6.8 },
+      { x: 13, z: -38, model: 'city_tower_a.glb', scale: [1.05, 1.15, 1.05], rot: 0, w: 6.8, d: 6.8 },
       { x: 37, z: -36, model: 'city_tower_b.glb', scale: [1.08, 1.24, 1.08], rot: Math.PI / 2, w: 6.8, d: 6.2 },
-      { x: -12, z: -36, model: 'city_tower_b.glb', scale: [1.05, 1.18, 1.05], rot: 0, w: 6.6, d: 6.0 },
-      { x: -37, z: -12, model: 'city_tower_a.glb', scale: [1.02, 1.12, 1.02], rot: Math.PI, w: 6.8, d: 6.8 },
+      { x: -1, z: -40, model: 'city_tower_b.glb', scale: [1.02, 1.22, 1.02], rot: 0, w: 6.4, d: 5.8 },
+      { x: -38, z: -10, model: 'city_tower_a.glb', scale: [1.02, 1.12, 1.02], rot: Math.PI, w: 6.8, d: 6.8 },
       { x: 13, z: 36, model: 'city_tower_b.glb', scale: [1.08, 1.20, 1.08], rot: Math.PI, w: 6.8, d: 6.0 },
       { x: 37, z: 36, model: 'city_tower_a.glb', scale: [1.06, 1.22, 1.06], rot: -Math.PI / 2, w: 7.0, d: 7.0 },
       { x: 37, z: 11, model: 'city_tower_b.glb', scale: [0.94, 0.98, 0.94], rot: Math.PI / 2, w: 5.8, d: 5.2 },
@@ -890,7 +1172,6 @@ export class CityBuilder {
       this.world.add(tower);
       this.addColliderBox(t.x, t.z, t.w, t.d);
 
-      // Subtle aviation warning strobe atop towers
       if (this.highQuality && idx % 2 === 0) {
         const box = new THREE.Box3().setFromObject(tower);
         const beaconMat = new THREE.MeshBasicMaterial({ color: '#ff5232', transparent: true, opacity: 0.9 });
@@ -906,7 +1187,7 @@ export class CityBuilder {
     for (let i = 0; i < 24; i++) {
       const ang = (i / 24) * Math.PI * 2;
       const dist = 62 + (i % 3) * 7.5;
-      const sy = 1.1 + ((i * 37) % 10) * 0.085;
+      const sy = 1.15 + ((i * 37) % 10) * 0.09;
       const sxz = 1.15 + (i % 2) * 0.22;
       const { scene: mega } = await this.assets.instantiateModel(`${BASE}models/${outerModels[i % outerModels.length]}`);
       mega.position.set(Math.cos(ang) * dist, 0, Math.sin(ang) * dist);
@@ -929,7 +1210,7 @@ export class CityBuilder {
     const coneMat = new THREE.MeshBasicMaterial({
       color: '#ff9b3d',
       transparent: true,
-      opacity: 0.058,
+      opacity: 0.062,
       side: THREE.DoubleSide,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
@@ -988,6 +1269,7 @@ export class CityBuilder {
       const mistCoords = [
         [7.5, 2.2, 8.2],
         [-8.0, 2.1, 7.6],
+        [-13.5, 2.5, -24.0],
         [15.0, 2.5, -14.5],
         [-16.0, 2.4, -17.0],
         [18.5, 2.3, 16.0],
@@ -999,7 +1281,7 @@ export class CityBuilder {
         const [mx, my, mz] = mistCoords[i];
         const mat = new THREE.SpriteMaterial({
           map: mistTex,
-          color: i % 3 === 0 ? '#74a898' : '#8aa2b2',
+          color: i === 2 ? '#9d74c8' : i % 3 === 0 ? '#74a898' : '#8aa2b2',
           transparent: true,
           opacity: 0.16,
           depthWrite: false,
@@ -1024,17 +1306,50 @@ export class CityBuilder {
       { side: 2, progress: 0.2, dir: -1, laneOffset: -1.45, speed: 0.031 },
     ];
 
+    const trailGeo = new THREE.PlaneGeometry(0.18, 4.4);
+    const trailAmber = new THREE.MeshBasicMaterial({
+      color: '#ff5e2b',
+      transparent: true,
+      opacity: 0.42,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const trailCyan = new THREE.MeshBasicMaterial({
+      color: '#00f5d4',
+      transparent: true,
+      opacity: 0.36,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+
     for (const r of ringRoutes) {
       const { scene: car } = await this.assets.instantiateModel(`${BASE}models/hover_car.glb`);
       car.scale.setScalar(0.88);
+      if (this.highQuality) {
+        for (const sx of [-0.45, 0.45]) {
+          const streak = new THREE.Mesh(trailGeo, trailAmber);
+          streak.rotation.x = -Math.PI / 2;
+          streak.position.set(sx, 0.52, -3.2);
+          car.add(streak);
+        }
+      }
       this.world.add(car);
       this.roadCars.push({ mesh: car, ...r, t: r.side + r.progress });
     }
 
-    const skyCount = this.highQuality ? 8 : 4;
+    const skyCount = this.highQuality ? 10 : 4;
     for (let i = 0; i < skyCount; i++) {
       const { scene: flyer } = await this.assets.instantiateModel(`${BASE}models/hover_car.glb`);
       flyer.scale.setScalar(0.95);
+      if (this.highQuality) {
+        const streak = new THREE.Mesh(trailGeo, i % 2 === 0 ? trailCyan : trailAmber);
+        streak.rotation.x = -Math.PI / 2;
+        streak.position.set(0, 0.4, -3.6);
+        streak.scale.set(1.6, 1.8, 1);
+        flyer.add(streak);
+      }
       this.world.add(flyer);
       this.skyTraffic.push({
         mesh: flyer,
@@ -1046,8 +1361,9 @@ export class CityBuilder {
     }
 
     const droneCenters = [
+      { x: -14, z: -26, r: 7.4, y: 8.6, s: 0.46 },  // MERIDIAN patrol drone
       { x: 26, z: -20, r: 10.0, y: 7.4, s: 0.42 },
-      { x: -26, z: -22, r: 9.8, y: 7.8, s: -0.38 },
+      { x: -28, z: -21, r: 9.8, y: 7.8, s: -0.38 },
       { x: 26, z: 20, r: 9.5, y: 7.1, s: 0.44 },
       { x: -25, z: 22, r: 9.2, y: 7.4, s: -0.40 },
     ];
@@ -1061,7 +1377,7 @@ export class CityBuilder {
 
   buildParticlesAndWaypoint() {
     // Diagonal nocturnal rainfall streaks catching moonlight & sodium lamps
-    const dropCount = this.highQuality ? 2600 : 900;
+    const dropCount = this.highQuality ? 2800 : 900;
     const positions = new Float32Array(dropCount * 6);
     const speeds = new Float32Array(dropCount);
     const lengths = new Float32Array(dropCount);
@@ -1087,12 +1403,47 @@ export class CityBuilder {
     const rainMat = new THREE.LineBasicMaterial({
       color: '#a8c6d4',
       transparent: true,
-      opacity: this.highQuality ? 0.26 : 0.18,
+      opacity: this.highQuality ? 0.28 : 0.18,
       depthWrite: false,
     });
     const rainLines = new THREE.LineSegments(rainGeo, rainMat);
     this.scene.add(rainLines);
     this.particles = { lines: rainLines, speeds, lengths };
+
+    // Floating holographic data-packet motes rising gently through the cyber-noir rain
+    if (this.highQuality) {
+      const moteCount = 240;
+      const motePos = new Float32Array(moteCount * 3);
+      const moteCol = new Float32Array(moteCount * 3);
+      const palette = [
+        new THREE.Color('#00ff66'),
+        new THREE.Color('#a855f7'),
+        new THREE.Color('#00f5d4'),
+        new THREE.Color('#38bdf8'),
+      ];
+      for (let i = 0; i < moteCount; i++) {
+        motePos[i * 3] = (Math.random() - 0.5) * 86;
+        motePos[i * 3 + 1] = Math.random() * 18 + 0.6;
+        motePos[i * 3 + 2] = (Math.random() - 0.5) * 86;
+        const c = palette[i % palette.length];
+        moteCol[i * 3] = c.r;
+        moteCol[i * 3 + 1] = c.g;
+        moteCol[i * 3 + 2] = c.b;
+      }
+      const moteGeo = new THREE.BufferGeometry();
+      moteGeo.setAttribute('position', new THREE.BufferAttribute(motePos, 3));
+      moteGeo.setAttribute('color', new THREE.BufferAttribute(moteCol, 3));
+      const moteMat = new THREE.PointsMaterial({
+        size: 0.24,
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.72,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      this.dataMotes = new THREE.Points(moteGeo, moteMat);
+      this.scene.add(this.dataMotes);
+    }
 
     const wpGroup = new THREE.Group();
     const outer = new THREE.Mesh(
@@ -1135,6 +1486,7 @@ export class CityBuilder {
     };
 
     this.buildGroundAndRoads();
+    this.buildDataConduits(projects);
     report(12);
 
     const sharedUrls = [
@@ -1172,6 +1524,7 @@ export class CityBuilder {
     report(88);
 
     await this.buildArchitecturalSkyline();
+    this.buildSkyHolograms();
     await this.buildStreetFurniture();
     await this.buildLivingTraffic();
     this.buildParticlesAndWaypoint();
@@ -1207,27 +1560,24 @@ export class CityBuilder {
           ? 0.98
           : isHiddenVault
             ? 0.26 + pulse * 0.16
-            : 0.56 + pulse * 0.28;
+            : 0.58 + pulse * 0.28;
       }
       if (hub.userData.beam) {
-        hub.userData.beam.material.opacity = isHi ? 0.18 : 0.058 + pulse * 0.032;
+        hub.userData.beam.material.opacity = isHi ? 0.20 : 0.064 + pulse * 0.036;
       }
     }
 
-    // Subtle aviation strobes on skyscrapers
     for (const b of this.aviationBeacons) {
       const blink = Math.pow(0.5 + 0.5 * Math.sin(time * 2.2 + b.phase), 6);
       b.mesh.material.opacity = 0.15 + blink * 0.85;
     }
 
-    // Drifting ground steam / urban mist
     for (const m of this.mistSprites) {
       m.sprite.position.x = m.baseX + Math.sin(time * 0.28 + m.phase) * 2.2;
       m.sprite.position.y = m.baseY + Math.sin(time * 0.45 + m.phase) * 0.35;
       m.sprite.material.opacity = 0.11 + 0.06 * Math.sin(time * 0.6 + m.phase);
     }
 
-    // Road hover-cars around Outer Ring Boulevard
     const ringHalf = 46;
     for (const c of this.roadCars) {
       c.t = (c.t + delta * c.speed * c.dir + 4) % 4;
@@ -1283,7 +1633,6 @@ export class CityBuilder {
       );
     }
 
-    // Falling rain streaks
     if (this.particles && this.particles.lines) {
       const arr = this.particles.lines.geometry.attributes.position.array;
       const { speeds, lengths } = this.particles;
@@ -1307,8 +1656,19 @@ export class CityBuilder {
       this.particles.lines.geometry.attributes.position.needsUpdate = true;
     }
 
-    // Refresh live CRT terminals + animated GLSL rain-ripple puddles
+    if (this.dataMotes) {
+      const pos = this.dataMotes.geometry.attributes.position.array;
+      for (let i = 0; i < pos.length; i += 3) {
+        pos[i + 1] += delta * (0.45 + (i % 5) * 0.12);
+        if (pos[i + 1] > 19.5) pos[i + 1] = 0.5;
+      }
+      this.dataMotes.geometry.attributes.position.needsUpdate = true;
+    }
+
     this.assets.updateTerminals(delta, time);
+    if (this.reflectorUniforms) {
+      this.reflectorUniforms.uTime.value = time;
+    }
 
     if (this.waypointMesh && this.waypointMesh.visible) {
       const s = 0.88 + Math.sin(time * 5.2) * 0.16;

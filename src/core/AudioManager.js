@@ -3,6 +3,8 @@ export class AudioManager {
     this.ctx = null;
     this.master = null;
     this.filter = null;
+    this.rainNode = null;
+    this.rainGain = null;
     this.timer = null;
     this.on = false;
 
@@ -35,6 +37,42 @@ export class AudioManager {
     this.master = this.ctx.createGain();
     this.master.gain.value = 0.22;
     this.filter.connect(this.master).connect(this.ctx.destination);
+
+    this.setupRainAmbience();
+  }
+
+  setupRainAmbience() {
+    if (!this.ctx || this.rainNode) return;
+    // Soft filtered pink-ish nocturnal rainfall loop
+    const sr = this.ctx.sampleRate;
+    const len = sr * 3;
+    const buffer = this.ctx.createBuffer(1, len, sr);
+    const data = buffer.getChannelData(0);
+    let b0 = 0, b1 = 0, b2 = 0;
+    for (let i = 0; i < len; i++) {
+      const white = Math.random() * 2 - 1;
+      b0 = 0.997 * b0 + white * 0.029;
+      b1 = 0.985 * b1 + white * 0.032;
+      b2 = 0.950 * b2 + white * 0.048;
+      data[i] = (b0 + b1 + b2 + white * 0.018) * 0.35;
+    }
+
+    const src = this.ctx.createBufferSource();
+    src.buffer = buffer;
+    src.loop = true;
+
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 1150;
+    bp.Q.value = 0.65;
+
+    const gain = this.ctx.createGain();
+    gain.gain.value = 0.085;
+
+    src.connect(bp).connect(gain).connect(this.master);
+    src.start();
+    this.rainNode = src;
+    this.rainGain = gain;
   }
 
   playPad(freqs, start, dur) {
@@ -79,7 +117,6 @@ export class AudioManager {
     });
   }
 
-  // Crisp tactical terminal SFX
   playDiscover() {
     if (!this.on || !this.ctx) return;
     const t = this.ctx.currentTime + 0.01;
@@ -102,6 +139,20 @@ export class AudioManager {
     osc.connect(env).connect(this.master);
     osc.start(t);
     osc.stop(t + 0.28);
+  }
+
+  playGlitch() {
+    if (!this.on || !this.ctx) return;
+    const t = this.ctx.currentTime + 0.005;
+    [1320, 660, 1760, 520].forEach((freq, i) => {
+      this.playTone(freq, t + i * 0.028, 0.045, 'sawtooth', 0.018, this.master);
+    });
+  }
+
+  playKey() {
+    if (!this.on || !this.ctx) return;
+    const t = this.ctx.currentTime + 0.002;
+    this.playTone(1280 + Math.random() * 240, t, 0.022, 'square', 0.012, this.master);
   }
 
   playClick() {

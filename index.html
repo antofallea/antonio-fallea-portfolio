@@ -5,15 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta
       name="description"
-      content="Antonio Fallea — ROOT_CITADEL Interactive 3D Engineering Portfolio. Explore 6 pinned flagship open-source systems: NEXUS AI, ChronoWeave (forked & awesome-mcp-servers), Relational Identity Structure, VaultCloud WireGuard VPN, CyberDeck KVM Kali Lab, and ROOT_CITADEL WebGL."
+      content="Antonio Fallea — ROOT_CITADEL Interactive 3D Engineering Portfolio. Explore 7 flagship open-source systems: MERIDIAN + AXIOM (12 exact engines & 92 Lean 4 proofs), NEXUS AI, ChronoWeave MCP, Relational Identity Structure, VaultCloud WireGuard VPN, CyberDeck KVM Kali Lab, and ROOT_CITADEL WebGL."
     />
     <meta property="og:title" content="Antonio Fallea — ROOT_CITADEL 3D Engineering Portfolio" />
     <meta
       property="og:description"
-      content="Interactive third-person 3D cyber-noir WebGL showcase of Antonio Fallea's 6 pinned flagship open-source systems."
+      content="Interactive third-person 3D cyber-noir WebGL showcase of Antonio Fallea's 7 flagship open-source systems, featuring MERIDIAN + AXIOM (Lean 4), Netrunner Cyber-Vision, and an interactive hacker shell."
     />
     <meta property="og:image" content="./renders/render_hero_citadel.png" />
-    <title>Antonio Fallea — ROOT_CITADEL 3D Portfolio</title>
+    <title>Antonio Fallea — ROOT_CITADEL 3D Cyber-Noir Portfolio</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -33,6 +33,7 @@
           </a>
           <span class="brand-divider"></span>
           <span class="brand-sub" id="coordsReadout">POS[+0.0, +13.8]</span>
+          <span class="brand-fps" id="fpsReadout" title="Real-time WebGL2 frame rate">60 FPS</span>
         </div>
 
         <div class="zone-readout">
@@ -45,8 +46,15 @@
 
         <div class="top-actions">
           <button class="hud-btn accent-btn" id="openDirectory">
-            <span data-i18n="projectsBtn">PINNED</span>
-            <em class="pill-count" id="topCount">0/6</em>
+            <span data-i18n="projectsBtn">FLAGSHIPS</span>
+            <em class="pill-count" id="topCount">0/7</em>
+          </button>
+          <button class="hud-btn shell-btn" id="openTerminal" title="Open Interactive Root Shell [T]">
+            <span>&gt;_ SHELL</span>
+          </button>
+          <button class="hud-btn vision-btn" id="visionToggle" aria-pressed="false" title="Toggle Netrunner Cyber-Vision [V]">
+            <i></i>
+            <span>VISION</span>
           </button>
           <button class="hud-btn" id="openInfo" data-i18n="infoBtn">PROFILE</button>
           <button class="hud-btn compact-btn" id="langToggle" aria-label="Switch language">EN</button>
@@ -72,7 +80,7 @@
       <aside class="hud side-hud" aria-label="Citadel Radar and Status">
         <div class="mission-card">
           <span class="tiny" data-i18n="missionLabel">ACTIVE DIRECTIVE</span>
-          <strong id="missionText">Explore the 6 pinned flagship monuments or warp via radar</strong>
+          <strong id="missionText">Explore the 7 flagship monuments or warp via radar</strong>
         </div>
 
         <div class="map-card">
@@ -87,7 +95,7 @@
           <div class="map-card-hint" data-i18n="clickMinimapHint">Click any flagship beacon to warp</div>
           <div class="map-card-footer">
             <span data-i18n="foundLabel">FLAGSHIPS INSPECTED</span>
-            <strong><b id="visitedCount">0</b> / <span id="totalCount">6</span></strong>
+            <strong><b id="visitedCount">0</b> / <span id="totalCount">7</span></strong>
           </div>
         </div>
       </aside>
@@ -97,8 +105,9 @@
         <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> <em data-i18n="controlsMove">MOVE</em></span>
         <span><kbd>SHIFT</kbd> <em data-i18n="controlsSprint">SPRINT</em></span>
         <span><kbd>E</kbd> <em data-i18n="controlsExplore">INSPECT</em></span>
+        <span><kbd>T</kbd> <em>SHELL</em></span>
+        <span><kbd>V</kbd> <em>VISION</em></span>
         <span data-i18n="controlsOrbit">DRAG ORBIT</span>
-        <span data-i18n="controlsClick">CLICK NODE</span>
         <button
           type="button"
           class="secret-archive-pill"
@@ -109,6 +118,38 @@
           /var/archive
         </button>
       </div>
+
+      <!-- Interactive In-World Hacker Shell Overlay ([T] or [>_ SHELL]) -->
+      <section class="hacker-terminal" id="hackerTerminal" aria-label="Interactive Root Shell" aria-hidden="true">
+        <div class="term-header">
+          <div class="term-title">
+            <span class="term-dot"></span>
+            <strong>root@citadel:~#</strong>
+            <em>NETRUNNER_SHELL // LEAN 4 + NMAP + WARP</em>
+          </div>
+          <button type="button" class="term-close" id="closeTerminal" aria-label="Close shell">ESC ×</button>
+        </div>
+        <div class="term-output" id="terminalOutput" role="log" aria-live="polite"></div>
+        <div class="term-quick" id="terminalQuickCmds">
+          <button type="button" data-cmd="lean verify">lean verify</button>
+          <button type="button" data-cmd="nmap citadel">nmap citadel</button>
+          <button type="button" data-cmd="warp meridian">warp meridian</button>
+          <button type="button" data-cmd="vision">vision</button>
+          <button type="button" data-cmd="ls /pinned">ls /pinned</button>
+          <button type="button" data-cmd="whoami">whoami</button>
+        </div>
+        <div class="term-input-row">
+          <span class="term-prompt">root@citadel:~#</span>
+          <input
+            type="text"
+            id="terminalInput"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="type 'help', 'lean verify', 'nmap citadel', 'warp meridian', 'vision'..."
+            aria-label="Shell command input"
+          />
+        </div>
+      </section>
 
       <!-- Nearby Interaction Prompt -->
       <div class="interaction-prompt" id="interactionPrompt" role="status" aria-live="polite">
@@ -133,21 +174,22 @@
       <section class="intro-screen" id="introScreen">
         <div class="intro-backdrop">
           <img src="./renders/render_hero_citadel.png" alt="" class="intro-hero-img" />
+          <canvas id="bootMatrix" class="boot-matrix" aria-hidden="true"></canvas>
           <div class="intro-vignette"></div>
         </div>
         <div class="intro-content">
           <div class="boot-console" aria-hidden="true">
-            <div><span class="boot-ok">[OK]</span> engine: citadel_webgl_v3 // glsl_rain_ripples + storm_sky + aces_bloom</div>
-            <div><span class="boot-ok">[OK]</span> flagship: meridian + axiom [12 engines · 92 lean 4 proofs · mcts] · nexus-ai v1.0.0-rc.2</div>
-            <div><span class="boot-ok">[OK]</span> mounted: 7 flagship repositories @antofallea <span class="boot-dim">· /var/archive isolated</span></div>
+            <div><span class="boot-ok">[OK]</span> engine: citadel_webgl2_v4 // 4x_msaa + planar_reflections + glsl_conduits + netrunner_vision</div>
+            <div><span class="boot-ok">[OK]</span> flagship: meridian + axiom [12 engines · 92 lean 4 proofs · mcts · 17-tool mcp · indexed 4x]</div>
+            <div><span class="boot-ok">[OK]</span> mounted: 7 flagship repositories @antofallea <span class="boot-dim">· press [T] root shell · [V] cyber-vision</span></div>
           </div>
-          <p class="eyebrow" data-i18n="introEyebrow">SYS://ANTOFALLEA // PINNED_FLAGSHIPS_ONLY</p>
+          <p class="eyebrow" data-i18n="introEyebrow">SYS://ANTOFALLEA // FLAGSHIP_CITADEL_V4</p>
           <h1>
             <span data-i18n="introTitleA">ANTONIO FALLEA</span><br />
             <em data-i18n="introTitleEm">ROOT_CITADEL</em>
           </h1>
           <p class="intro-lead" data-i18n="introLead">
-            Rain-slicked nocturnal 3D engineering citadel showcasing my 6 pinned flagship open-source systems — from NEXUS AI inference routing and forked ChronoWeave MCP retrieval to VaultCloud WireGuard VPN and CyberDeck KVM Kali labs.
+            Rain-slicked nocturnal 3D engineering citadel showcasing my 7 flagship open-source systems — from MERIDIAN + AXIOM (12 exact engines &amp; 92 Lean 4 proofs) and NEXUS AI to ChronoWeave MCP, VaultCloud WireGuard VPN, and CyberDeck KVM Kali labs.
           </p>
 
           <div class="intro-loader" id="introLoader">
@@ -163,11 +205,11 @@
               <span data-i18n="introCta">./ENTER_CITADEL</span> <em>_</em>
             </button>
             <button id="introOpenDirectory" class="secondary-cta" disabled>
-              <span data-i18n="introDirectory">LS /PINNED (6)</span>
+              <span data-i18n="introDirectory">LS /PINNED (7)</span>
             </button>
           </div>
 
-          <small data-i18n="introHint">WASD MOVE · SHIFT SPRINT · DRAG ORBIT · CLICK MONUMENT · E INSPECT</small>
+          <small data-i18n="introHint">WASD MOVE · SHIFT SPRINT · T SHELL · V VISION · CLICK MONUMENT · E INSPECT</small>
         </div>
       </section>
 
@@ -179,7 +221,7 @@
           <div class="dialog-media-overlay"></div>
           <div class="dialog-media-badges">
             <span class="dialog-idx-pill" id="dialogIndex">01</span>
-            <span class="dialog-lang-pill" id="dialogLang">Python</span>
+            <span class="dialog-lang-pill" id="dialogLang">Python / Lean 4</span>
             <span class="dialog-year-pill" id="dialogYear">2026</span>
           </div>
         </div>
@@ -190,11 +232,11 @@
           <!-- Community Traction & Verified Signals Strip -->
           <div class="dialog-signals" id="dialogSignals"></div>
 
-          <!-- Community Proof Callout (e.g., ChronoWeave Fork + awesome-mcp-servers PR) -->
+          <!-- Community Proof Callout -->
           <div class="dialog-proof" id="dialogProof" hidden>
             <div class="proof-meta">
               <span class="proof-dot"></span>
-              <span class="proof-label" data-i18n="communityProofLabel">COMMUNITY & ECOSYSTEM SIGNAL</span>
+              <span class="proof-label" data-i18n="communityProofLabel">COMMUNITY &amp; ECOSYSTEM SIGNAL</span>
             </div>
             <p class="proof-text" id="dialogProofText"></p>
             <div class="proof-links" id="dialogProofLinks"></div>
@@ -204,12 +246,12 @@
           <p class="dialog-description" id="dialogDescription"></p>
 
           <div class="dialog-section">
-            <h3 data-i18n="keyHighlights">ENGINEERING & BENCHMARK HIGHLIGHTS</h3>
+            <h3 data-i18n="keyHighlights">ENGINEERING &amp; BENCHMARK HIGHLIGHTS</h3>
             <ul class="dialog-highlights" id="dialogHighlights"></ul>
           </div>
 
           <div class="dialog-section">
-            <h3 data-i18n="techStack">ARCHITECTURE & STACK</h3>
+            <h3 data-i18n="techStack">ARCHITECTURE &amp; STACK</h3>
             <div class="dialog-tags" id="dialogTags"></div>
           </div>
 
@@ -227,26 +269,26 @@
         </div>
       </dialog>
 
-      <!-- Pinned Flagship Directory Modal + Hidden Collapsible University Archive Drawer -->
+      <!-- Flagship Directory Modal + Hidden Collapsible University Archive Drawer -->
       <dialog class="showcase-dialog directory-dialog" id="directoryDialog">
         <button class="close-dialog" id="closeDirectoryDialog" aria-label="Close project archive">×</button>
         <div class="directory-header">
           <div>
-            <p class="eyebrow" data-i18n="directoryEyebrow">GITHUB PINNED FLAGSHIPS // @ANTOFALLEA</p>
-            <h2 data-i18n="directoryTitle">Pinned Flagship Systems</h2>
+            <p class="eyebrow" data-i18n="directoryEyebrow">GITHUB FLAGSHIPS // @ANTOFALLEA</p>
+            <h2 data-i18n="directoryTitle">Flagship Systems</h2>
             <p class="directory-sub" data-i18n="directorySub">
-              Curated selection of 6 serious open-source systems across AI inference & retrieval, audited research, self-hosted cloud, offensive security, and WebGL.
+              Curated selection of 7 serious open-source systems across Lean 4 formal verification &amp; symbolic AI, inference routing, audited research, self-hosted cloud, offensive security, and WebGL.
             </p>
           </div>
           <div class="directory-filters" id="directoryFilters">
-            <button class="filter-pill active" data-filter="all" data-i18n="filterAll">ALL PINNED (6)</button>
-            <button class="filter-pill" data-filter="ai" data-i18n="filterAi">AI & RESEARCH (3)</button>
-            <button class="filter-pill" data-filter="infra" data-i18n="filterInfra">CLOUD & OFFSEC (2)</button>
-            <button class="filter-pill" data-filter="webgl" data-i18n="filterWebgl">3D & WEBGL (1)</button>
+            <button class="filter-pill active" data-filter="all" data-i18n="filterAll">ALL FLAGSHIPS (7)</button>
+            <button class="filter-pill" data-filter="ai" data-i18n="filterAi">AI &amp; FORMAL (4)</button>
+            <button class="filter-pill" data-filter="infra" data-i18n="filterInfra">CLOUD &amp; OFFSEC (2)</button>
+            <button class="filter-pill" data-filter="webgl" data-i18n="filterWebgl">3D &amp; WEBGL (1)</button>
           </div>
         </div>
 
-        <!-- Primary 6 Pinned Flagships Grid -->
+        <!-- Primary 7 Flagships Grid -->
         <div class="directory-grid" id="directoryGrid"></div>
 
         <!-- Discreet, Collapsed Hidden Vault for University & Legacy Projects -->
@@ -260,14 +302,14 @@
           >
             <span class="archive-toggle-prefix" id="archiveTogglePrefix">[+]</span>
             <span class="archive-toggle-text" id="archiveToggleText" data-i18n="archiveToggleLabel">
-              MOUNT /var/archive/unito — 6 Academic & Legacy Repos
+              MOUNT /var/archive/unito — 6 Academic &amp; Legacy Repos
             </span>
             <span class="archive-toggle-tag">SEC-99 · READ-ONLY</span>
           </button>
 
           <div class="archive-vault-drawer" id="archiveVaultDrawer" hidden>
             <p class="archive-vault-sub" data-i18n="archiveHeaderSub">
-              University coursework (Computer Architecture, Operating Systems, Databases, Web Technologies) and earlier projects — archived separately from pinned flagships.
+              University coursework (Computer Architecture, Operating Systems, Databases, Web Technologies) and earlier projects — archived separately from flagships.
             </p>
             <div class="archive-list" id="archiveList"></div>
           </div>
@@ -281,13 +323,13 @@
           <p class="eyebrow" data-i18n="profileEyebrow">ENGINEER DOSSIER // TURIN, ITALY</p>
           <h2>Antonio <em>Fallea</em></h2>
           <p class="info-bio" data-i18n="profileBio">
-            Computer Science student (University of Turin) and full-vertical systems engineer combining low-level hardware & Linux fundamentals with budget-aware AI inference, auditable RAG retrieval, self-hosted cloud infrastructure, offensive security, and interactive 3D WebGL.
+            Computer Science undergraduate &amp; OS Teaching Assistant (University of Turin) and Full-Stack Developer (StudioQuattroLab) combining Linux systems fundamentals with Lean 4 formal verification, budget-aware AI inference, auditable RAG retrieval, self-hosted cloud infrastructure, offensive security, and interactive 3D WebGL.
           </p>
 
           <div class="info-stats">
             <div>
               <span data-i18n="profileRoleLabel">FOCUS</span>
-              <b data-i18n="profileRoleVal">CS STUDENT · SYSTEMS, AI & INFRA ENGINEER</b>
+              <b data-i18n="profileRoleVal">CS STUDENT · OS TA (UNITO) · SYSTEMS &amp; AI</b>
             </div>
             <div>
               <span data-i18n="profileBaseLabel">LOCATION</span>
@@ -295,7 +337,7 @@
             </div>
             <div>
               <span data-i18n="profileReposLabel">PINNED SHOWCASE</span>
-              <b data-i18n="profileReposVal">6 FLAGSHIP SYSTEMS (+6 ARCHIVED)</b>
+              <b data-i18n="profileReposVal">7 FLAGSHIP SYSTEMS (+6 ARCHIVED)</b>
             </div>
           </div>
 

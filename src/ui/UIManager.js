@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import { UI_COPY } from '../data/portfolioData.js';
+import { HackerTerminal } from './HackerTerminal.js';
 
 const FORK_SVG = `<svg class="icon-fork" viewBox="0 0 16 16" width="11" height="11" fill="currentColor" aria-hidden="true"><path d="M5 5.372v.878c0 .414.336.75.75.75h4.5a.75.75 0 0 0 .75-.75v-.878a2.25 2.25 0 1 1 1.5 0v.878a2.25 2.25 0 0 1-2.25 2.25h-1.5v2.128a2.251 2.251 0 1 1-1.5 0V8.5h-1.5A2.25 2.25 0 0 1 3.5 6.25v-.878a2.25 2.25 0 1 1 1.5 0ZM5 3.25a.75.75 0 1 0-1.5 0 .75.75 0 0 0 1.5 0Zm6.75.75a.75.75 0 1 0 0-1.5.75.75 0 0 0 0 1.5Zm-3 8.75a.75.75 0 1 0-1.5 0 .75.75 0 0 0 1.5 0Z"/></svg>`;
 
 export class UIManager {
   constructor({
+    engine = null,
     player,
     city,
     camera,
@@ -17,6 +19,7 @@ export class UIManager {
     highQuality,
     onToggleQuality,
   }) {
+    this.engine = engine;
     this.player = player;
     this.city = city;
     this.camera = camera;
@@ -47,6 +50,9 @@ export class UIManager {
     this.zoneName = document.querySelector('#zoneName');
     this.zoneDot = document.querySelector('#zoneDot');
     this.coordsReadout = document.querySelector('#coordsReadout');
+    this.fpsReadout = document.querySelector('#fpsReadout');
+    this.visionToggle = document.querySelector('#visionToggle');
+    this.openTerminalBtn = document.querySelector('#openTerminal');
     this.missionText = document.querySelector('#missionText');
     this.interactionPrompt = document.querySelector('#interactionPrompt');
     this.nearbyName = document.querySelector('#nearbyName');
@@ -87,8 +93,73 @@ export class UIManager {
     if (this.topCount) this.topCount.textContent = `0/${this.projects.length}`;
 
     this.buildMinimapPins();
+    this.terminal = new HackerTerminal({
+      projects: this.projects,
+      archiveProjects: this.archiveProjects,
+      infoPlace: this.infoPlace,
+      archiveVaultPlace: this.archiveVaultPlace,
+      ui: this,
+      engine: this.engine,
+      audio: this.audio,
+    });
+    this.startBootMatrix();
     this.setupListeners();
     this.applyLanguage();
+  }
+
+  startBootMatrix() {
+    const canvas = document.querySelector('#bootMatrix');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const glyphs = '01∀∃λ⊢□◇→∧∨MERIDIANAXIOMLEAN4';
+    const fontSize = 14;
+    let drops = [];
+
+    const resize = () => {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+      const cols = Math.ceil(canvas.width / fontSize);
+      drops = Array.from({ length: cols }, () => Math.random() * -35);
+    };
+    resize();
+    this._bootMatrixResize = resize;
+    window.addEventListener('resize', resize);
+
+    this._bootMatrixTimer = setInterval(() => {
+      if (this.introScreen?.classList.contains('hidden')) {
+        clearInterval(this._bootMatrixTimer);
+        window.removeEventListener('resize', resize);
+        return;
+      }
+      ctx.fillStyle = 'rgba(3, 6, 8, 0.14)';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.font = `600 ${fontSize}px "JetBrains Mono", monospace`;
+      for (let i = 0; i < drops.length; i++) {
+        const ch = glyphs[Math.floor(Math.random() * glyphs.length)];
+        const isViolet = i % 7 === 0;
+        ctx.fillStyle = isViolet ? 'rgba(168, 85, 247, 0.55)' : 'rgba(0, 255, 102, 0.42)';
+        ctx.fillText(ch, i * fontSize, drops[i] * fontSize);
+        if (drops[i] * fontSize > canvas.height && Math.random() > 0.975) {
+          drops[i] = 0;
+        }
+        drops[i] += 0.85;
+      }
+    }, 55);
+  }
+
+  toggleVision() {
+    if (!this.engine) return false;
+    const active = this.engine.toggleNetrunnerVision();
+    document.body.classList.toggle('netrunner-vision', active);
+    if (this.visionToggle) {
+      this.visionToggle.classList.toggle('active', active);
+      this.visionToggle.setAttribute('aria-pressed', String(active));
+    }
+    this.audio.playGlitch?.();
+    this.showToast(active ? 'NETRUNNER CYBER-VISION // ENGAGED' : 'OPTICS // STANDARD ACES NOIR');
+    return active;
   }
 
   t() {
@@ -351,6 +422,16 @@ export class UIManager {
       this.infoDialog.showModal();
     });
 
+    this.openTerminalBtn?.addEventListener('click', () => {
+      this.enterWorld();
+      this.terminal?.toggle();
+    });
+
+    this.visionToggle?.addEventListener('click', () => {
+      this.enterWorld();
+      this.toggleVision();
+    });
+
     // Discreet archive vault entry points (bottom HUD micro-link, profile modal subtle button, drawer toggle)
     document.querySelector('#hudArchiveTrigger')?.addEventListener('click', () => {
       this.audio.playClick();
@@ -430,12 +511,19 @@ export class UIManager {
 
     document.querySelector('#exploreTouch')?.addEventListener('click', () => this.exploreNearby());
     window.addEventListener('keydown', (e) => {
+      if (e.target && ['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
       if (this.player.cameraIntroPhase) {
         if (e.code === 'Enter' && !this.enterWorldBtn.disabled) this.enterWorld();
         return;
       }
       if (e.code === 'KeyE') {
         this.exploreNearby();
+      } else if (e.code === 'KeyT' || e.code === 'Backquote') {
+        e.preventDefault();
+        this.terminal?.toggle();
+      } else if (e.code === 'KeyV') {
+        e.preventDefault();
+        this.toggleVision();
       } else if (e.code === 'KeyM' || e.code === 'Tab') {
         e.preventDefault();
         if (this.directoryDialog.open) this.directoryDialog.close();
@@ -553,6 +641,7 @@ export class UIManager {
   warpToPlace(place, openAfter = false) {
     this.enterWorld();
     this.audio.playWarp();
+    this.engine?.triggerGlitch?.(0.72, 0.32);
     this.player.warpTo(place);
     this.showToast(this.t().warpedToast(place.short));
     if (openAfter) {
@@ -760,6 +849,9 @@ export class UIManager {
       const sx = `${x >= 0 ? '+' : ''}${x.toFixed(1)}`;
       const sz = `${z >= 0 ? '+' : ''}${z.toFixed(1)}`;
       this.coordsReadout.textContent = `POS[${sx}, ${sz}]`;
+    }
+    if (this.fpsReadout && this.engine) {
+      this.fpsReadout.textContent = `${this.engine.fps} FPS`;
     }
 
     if (this.miniPlayer) {

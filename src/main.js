@@ -37,6 +37,7 @@ const player = new Player(
 );
 
 const ui = new UIManager({
+  engine,
   player,
   city,
   camera: engine.camera,

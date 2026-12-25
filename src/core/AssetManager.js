@@ -17,6 +17,8 @@ export class AssetManager {
     this.materials = {};
     this.terminalScreens = [];
     this.puddleMaterials = [];
+    this.conduitMaterials = [];
+    this.holoMaterials = [];
 
     this.initMaterials();
   }
@@ -55,19 +57,19 @@ export class AssetManager {
   }
 
   createWetPuddleRoughnessTexture(repeat = 14) {
-    // Procedural rain-slicked puddle roughness map: mirror-wet dark puddles (0.04) surrounded by damp tarmac (0.64)
+    // Procedural rain-slicked puddle roughness map: mirror-wet dark puddles (0.04) surrounded by damp tarmac (0.62)
     const size = 512;
     const c = document.createElement('canvas');
     c.width = c.height = size;
     const ctx = c.getContext('2d');
 
-    ctx.fillStyle = 'rgb(162, 162, 162)';
+    ctx.fillStyle = 'rgb(156, 156, 156)';
     ctx.fillRect(0, 0, size, size);
 
     for (let i = 0; i < 7200; i++) {
       const x = (i * 73) % size;
       const y = (i * 197 + Math.floor(i / 7) * 19) % size;
-      const v = 122 + ((i * 31) % 68);
+      const v = 118 + ((i * 31) % 68);
       ctx.fillStyle = `rgb(${v},${v},${v})`;
       ctx.fillRect(x, y, 2, 2);
     }
@@ -82,10 +84,10 @@ export class AssetManager {
     ];
     for (const [px, py, rx, ry] of puddles) {
       const grad = ctx.createRadialGradient(px, py, 6, px, py, Math.max(rx, ry));
-      grad.addColorStop(0, 'rgb(8, 8, 8)');
-      grad.addColorStop(0.55, 'rgb(20, 20, 20)');
-      grad.addColorStop(0.84, 'rgb(108, 108, 108)');
-      grad.addColorStop(1, 'rgba(162, 162, 162, 0)');
+      grad.addColorStop(0, 'rgb(6, 6, 6)');
+      grad.addColorStop(0.55, 'rgb(18, 18, 18)');
+      grad.addColorStop(0.84, 'rgb(104, 104, 104)');
+      grad.addColorStop(1, 'rgba(156, 156, 156, 0)');
       ctx.save();
       ctx.translate(px, py);
       ctx.scale(1, ry / rx);
@@ -149,7 +151,6 @@ export class AssetManager {
 
         void main() {
           vec2 p = vUv * 2.0 - 1.0;
-          // Organic puddle silhouette
           float angle = atan(p.y, p.x);
           float wobble = 0.82 + 0.12 * sin(angle * 3.0 + 0.8) + 0.06 * cos(angle * 5.0 - 1.2);
           float r = length(p) / wobble;
@@ -157,14 +158,156 @@ export class AssetManager {
           if (mask < 0.01) discard;
 
           float rip = rainRipples(vUv, uTime);
-          vec3 baseMirror = mix(vec3(0.03, 0.06, 0.08), uTint * 0.45, 0.35 + 0.25 * sin(vUv.x * 6.0 + uTime * 0.4));
-          vec3 col = baseMirror + mix(vec3(0.65, 0.82, 0.90), uTint, 0.45) * rip * 0.72;
-          float alpha = mask * (0.28 + rip * 0.38);
+          vec3 baseMirror = mix(vec3(0.03, 0.06, 0.09), uTint * 0.52, 0.36 + 0.28 * sin(vUv.x * 6.0 + uTime * 0.4));
+          vec3 col = baseMirror + mix(vec3(0.70, 0.88, 0.96), uTint, 0.45) * rip * 0.82;
+          float alpha = mask * (0.30 + rip * 0.42);
           gl_FragColor = vec4(col, alpha);
         }
       `,
     });
     this.puddleMaterials.push(mat);
+    return mat;
+  }
+
+  createDataConduitMaterial(colorHex = '#00ff66', speed = 0.55) {
+    // Glowing fiber-optic backbone trench with bi-directional animated telemetry packets
+    const mat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      uniforms: {
+        uTime: { value: 0 },
+        uColor: { value: new THREE.Color(colorHex) },
+        uSpeed: { value: speed },
+      },
+      vertexShader: `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform vec3 uColor;
+        uniform float uSpeed;
+        varying vec2 vUv;
+
+        void main() {
+          // Cross-section core glow (bright centerline, soft edge falloff)
+          float edge = 1.0 - abs(vUv.x * 2.0 - 1.0);
+          float core = pow(clamp(edge, 0.0, 1.0), 1.8);
+
+          // Traveling data packets in both directions along conduit length
+          float p1 = fract(vUv.y * 2.5 - uTime * uSpeed);
+          float pulse1 = exp(-pow((p1 - 0.5) * 14.0, 2.0));
+
+          float p2 = fract(vUv.y * 1.5 + uTime * uSpeed * 0.72 + 0.35);
+          float pulse2 = exp(-pow((p2 - 0.5) * 16.0, 2.0)) * 0.65;
+
+          float baseLine = 0.22;
+          float energy = baseLine + (pulse1 + pulse2) * 1.45;
+          vec3 col = uColor * energy + vec3(0.85, 1.0, 0.95) * (pulse1 * 0.55);
+          float endFade = smoothstep(0.0, 0.06, vUv.y) * smoothstep(1.0, 0.94, vUv.y);
+          gl_FragColor = vec4(col, core * endFade * (0.42 + (pulse1 + pulse2) * 0.52));
+        }
+      `,
+    });
+    this.conduitMaterials.push(mat);
+    return mat;
+  }
+
+  createSkyHoloMaterial(header, bigTitle, lines, accentHex = '#00ff66') {
+    // Giant translucent futuristic holographic billboard with GLSL scanlines & subtle cyber flicker
+    const c = document.createElement('canvas');
+    c.width = 1024;
+    c.height = 512;
+    const ctx = c.getContext('2d');
+
+    ctx.fillStyle = 'rgba(4, 10, 14, 0.72)';
+    ctx.fillRect(14, 14, 996, 484);
+
+    // Outer frame & tactical corner brackets
+    ctx.strokeStyle = accentHex;
+    ctx.lineWidth = 4;
+    ctx.strokeRect(14, 14, 996, 484);
+    ctx.fillStyle = accentHex;
+    ctx.fillRect(14, 14, 996, 10);
+
+    // Header bar
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.06)';
+    ctx.fillRect(18, 24, 988, 56);
+    ctx.font = '700 26px "JetBrains Mono", monospace';
+    ctx.fillStyle = accentHex;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`// ${header}`, 42, 52);
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = 'rgba(220, 242, 232, 0.75)';
+    ctx.fillText('LIVE_TELEMETRY :: VERIFIED', 980, 52);
+
+    // Big title
+    ctx.textAlign = 'left';
+    ctx.font = '700 72px "Space Grotesk", sans-serif';
+    ctx.fillStyle = '#f2fbf7';
+    ctx.fillText(bigTitle, 42, 152);
+
+    // Divider
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(42, 204);
+    ctx.lineTo(980, 204);
+    ctx.stroke();
+
+    // Telemetry lines
+    ctx.font = '500 28px "JetBrains Mono", monospace';
+    lines.forEach((line, i) => {
+      ctx.fillStyle = i % 2 === 0 ? accentHex : '#d4ebe2';
+      ctx.fillText(line, 42, 254 + i * 54);
+    });
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = Math.min(this.renderer.capabilities.getMaxAnisotropy(), 8);
+
+    const mat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      uniforms: {
+        uMap: { value: tex },
+        uTime: { value: 0 },
+        uAccent: { value: new THREE.Color(accentHex) },
+      },
+      vertexShader: `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform sampler2D uMap;
+        uniform float uTime;
+        uniform vec3 uAccent;
+        varying vec2 vUv;
+
+        void main() {
+          vec4 texel = texture2D(uMap, vUv);
+          float scan = 0.86 + 0.14 * sin(vUv.y * 220.0 + uTime * 6.0);
+          float bar = exp(-pow(fract(vUv.y - uTime * 0.14) - 0.5, 2.0) * 90.0);
+          float flicker = 0.94 + 0.06 * sin(uTime * 19.0 + vUv.x * 4.0);
+          vec3 col = texel.rgb * scan * flicker + uAccent * bar * 0.24;
+          float alpha = texel.a * (0.62 + bar * 0.18);
+          gl_FragColor = vec4(col, alpha);
+        }
+      `,
+    });
+    this.holoMaterials.push(mat);
     return mat;
   }
 
@@ -242,26 +385,21 @@ export class AssetManager {
 
     ctx.clearRect(0, 0, 1024, 300);
 
-    // Matte obsidian carbon backing
-    ctx.fillStyle = 'rgba(5, 9, 11, 0.94)';
+    ctx.fillStyle = 'rgba(5, 9, 12, 0.94)';
     ctx.fillRect(20, 20, 984, 260);
 
-    // Fine CRT scanlines
     ctx.fillStyle = 'rgba(0, 255, 102, 0.032)';
     for (let y = 24; y < 276; y += 6) {
       ctx.fillRect(20, y, 984, 2);
     }
 
-    // Top accent glow edge
     ctx.fillStyle = accentHex;
     ctx.fillRect(20, 20, 984, 3);
 
-    // Technical hairline frame
     ctx.strokeStyle = 'rgba(180, 212, 198, 0.24)';
     ctx.lineWidth = 2;
     ctx.strokeRect(20, 20, 984, 260);
 
-    // Tactical L-bracket corners
     ctx.strokeStyle = accentHex;
     ctx.lineWidth = 6;
     const br = 36;
@@ -277,17 +415,20 @@ export class AssetManager {
     drawCorner(20, 280, 1, -1);
     drawCorner(1004, 280, -1, -1);
 
-    // Status row
     ctx.fillStyle = accentHex;
     ctx.fillRect(46, 48, 12, 12);
     ctx.font = '700 23px "JetBrains Mono", "DM Mono", monospace';
     ctx.fillStyle = accentHex;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    const nodeLabel = indexText === 'HQ' ? 'DOSSIER // WHOAMI' : indexText === '99' ? 'SEC-99 // RESTRICTED' : `PINNED_${indexText} // ONLINE`;
+    const nodeLabel =
+      indexText === 'HQ'
+        ? 'DOSSIER // WHOAMI'
+        : indexText === '99'
+          ? 'SEC-99 // RESTRICTED'
+          : `FLAGSHIP_${indexText} // ONLINE`;
     ctx.fillText(nodeLabel, 70, 54);
 
-    // Highlighted signal pill on top-right (e.g. "⑂ FORKED · AWESOME-MCP")
     if (signalText) {
       ctx.font = '700 21px "JetBrains Mono", "DM Mono", monospace';
       const sigUpper = signalText.toUpperCase();
@@ -308,7 +449,6 @@ export class AssetManager {
       ctx.fillText('[ PRESS E TO INSPECT ]', 980, 54);
     }
 
-    // Divider line
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
@@ -316,13 +456,11 @@ export class AssetManager {
     ctx.lineTo(980, 84);
     ctx.stroke();
 
-    // Main bold title
     ctx.font = '700 66px "Space Grotesk", sans-serif';
     ctx.fillStyle = '#f2faf5';
     ctx.textAlign = 'left';
     ctx.fillText(title, 46, 158);
 
-    // Footer row: Stack + Inspect prompt
     ctx.font = '500 26px "JetBrains Mono", "DM Mono", monospace';
     ctx.fillStyle = accentHex;
     ctx.fillText(`> ${subtitle.toUpperCase()}`, 46, 232);
@@ -379,20 +517,20 @@ export class AssetManager {
     tex.colorSpace = THREE.SRGBColorSpace;
 
     const logLines = customLines || [
+      'root@citadel:~# meridian lean-audit lean/PvsNP',
+      '  [OK] 92/92 Lean 4 proofs | 0 sorry | 0 custom axioms',
+      '  [OK] MCTS PUCT prover | 17-tool stdio MCP indexed',
       'root@citadel:~# nexus plan --budget strict',
       '  [OK] router=rust | -59.8% tokens | 256->16 GPU',
       'root@citadel:~# chronoweave-mcp --status',
-      '  [OK] 0.979 trusted@1 | 0.057ms p50 | 1 FORK',
-      '  [OK] merged: TensorBlock/awesome-mcp-servers',
+      '  [OK] 0.979 trusted@1 | 0.057ms p50 | 4x MCP INDEX',
       'root@citadel:~# ris-bench --dataset dblp-acm',
       '  [OK] F1=0.991 | paper & raw artifacts audited',
       'root@citadel:~# wg show wg0 && curl :8443/metrics',
       '  [OK] vaultcloud: 571 req/s | 30.7ms p50',
       'root@citadel:~# virsh list --all',
       '  1  kali-pentest-lab  running  (10.66.66.10)',
-      'root@citadel:~# ls /pinned | wc -l',
-      '  [CLEAN] 6 pinned flagship systems mounted',
-      '  # hint: /var/archive/unito mounted at SEC-99',
+      '  # Press [T] for live root shell · [V] Netrunner Vision',
     ];
 
     const screen = { canvas: c, ctx, tex, headerText, accentHex, logLines, offset: 0, accum: 0 };
@@ -411,7 +549,13 @@ export class AssetManager {
       ctx.fillRect(0, y, canvas.width, 1);
     }
 
-    ctx.fillStyle = accentHex === '#f59e0b' ? 'rgba(245, 158, 11, 0.14)' : 'rgba(0, 255, 102, 0.14)';
+    const headerBg =
+      accentHex === '#f59e0b'
+        ? 'rgba(245, 158, 11, 0.14)'
+        : accentHex === '#a855f7'
+          ? 'rgba(168, 85, 247, 0.16)'
+          : 'rgba(0, 255, 102, 0.14)';
+    ctx.fillStyle = headerBg;
     ctx.fillRect(0, 0, canvas.width, 34);
     ctx.strokeStyle = accentHex;
     ctx.lineWidth = 2;
@@ -428,7 +572,7 @@ export class AssetManager {
       const line = logLines[(offset + i) % logLines.length];
       ctx.fillStyle = line.startsWith('root@')
         ? '#e8f7ee'
-        : line.includes('[OK]') || line.includes('[CLEAN]')
+        : line.includes('[OK]') || line.includes('[CLEAN]') || line.includes('✓')
           ? accentHex
           : line.trim().startsWith('#')
             ? '#f59e0b'
@@ -451,48 +595,58 @@ export class AssetManager {
     for (const pm of this.puddleMaterials) {
       pm.uniforms.uTime.value = time;
     }
+    for (const cm of this.conduitMaterials) {
+      cm.uniforms.uTime.value = time;
+    }
+    for (const hm of this.holoMaterials) {
+      hm.uniforms.uTime.value = time;
+    }
   }
 
   initMaterials() {
     const wetRoughness = this.createWetPuddleRoughnessTexture(18);
     const roadWetRoughness = this.createWetPuddleRoughnessTexture(14);
-    const concreteGround = this.createBrutalistConcreteTexture('#0c1114', '#182127', 6, 24);
-    const concretePlaza = this.createBrutalistConcreteTexture('#12191e', '#222e36', 6, 8);
+    const concreteGround = this.createBrutalistConcreteTexture('#0b1014', '#182128', 6, 24);
+    const concretePlaza = this.createBrutalistConcreteTexture('#10171d', '#22303a', 6, 8);
 
     this.materials = {
       ground: new THREE.MeshStandardMaterial({
-        color: '#8496a2',
+        color: '#8295a2',
         map: concreteGround,
         roughnessMap: wetRoughness,
-        roughness: 0.86,
-        metalness: 0.28,
+        roughness: 0.84,
+        metalness: 0.3,
       }),
-      plaza: new THREE.MeshStandardMaterial({
-        color: '#9bb0be',
+      plaza: new THREE.MeshPhysicalMaterial({
+        color: '#93a8b8',
         map: concretePlaza,
         roughnessMap: roadWetRoughness,
-        roughness: 0.72,
-        metalness: 0.38,
+        roughness: 0.62,
+        metalness: 0.42,
+        clearcoat: this.highQuality ? 0.68 : 0.0,
+        clearcoatRoughness: 0.14,
       }),
       sidewalk: new THREE.MeshStandardMaterial({
-        color: '#171f24',
+        color: '#151d23',
         roughnessMap: wetRoughness,
-        roughness: 0.82,
-        metalness: 0.22,
+        roughness: 0.78,
+        metalness: 0.25,
       }),
       curb: new THREE.MeshStandardMaterial({
         color: '#344048',
-        roughness: 0.58,
-        metalness: 0.38,
+        roughness: 0.56,
+        metalness: 0.4,
       }),
-      asphalt: new THREE.MeshStandardMaterial({
-        color: '#1d2429',
-        roughness: 0.82,
-        metalness: 0.34,
+      asphalt: new THREE.MeshPhysicalMaterial({
+        color: '#1b2228',
+        roughness: 0.76,
+        metalness: 0.36,
+        clearcoat: this.highQuality ? 0.78 : 0.0,
+        clearcoatRoughness: 0.12,
         map: this.surfaceTexture(asphaltColor, 14, 14, true),
         normalMap: this.highQuality ? this.surfaceTexture(asphaltNormal, 14, 14) : null,
         roughnessMap: roadWetRoughness,
-        normalScale: new THREE.Vector2(0.56, 0.56),
+        normalScale: new THREE.Vector2(0.58, 0.58),
       }),
       lanePaint: new THREE.MeshStandardMaterial({
         color: '#d4ab4e',
@@ -503,30 +657,40 @@ export class AssetManager {
       neonGreen: new THREE.MeshStandardMaterial({
         color: '#00ff66',
         emissive: '#00ff66',
-        emissiveIntensity: 2.1,
-        roughness: 0.2,
+        emissiveIntensity: 2.3,
+        roughness: 0.18,
+      }),
+      neonViolet: new THREE.MeshStandardMaterial({
+        color: '#a855f7',
+        emissive: '#a855f7',
+        emissiveIntensity: 2.5,
+        roughness: 0.16,
       }),
       neonAmber: new THREE.MeshStandardMaterial({
         color: '#ff9e2c',
         emissive: '#ff9e2c',
-        emissiveIntensity: 2.0,
-        roughness: 0.22,
-      }),
-      neonCyan: new THREE.MeshStandardMaterial({
-        color: '#22d3aa',
-        emissive: '#22d3aa',
-        emissiveIntensity: 1.85,
+        emissiveIntensity: 2.1,
         roughness: 0.2,
       }),
-      darkSteel: new THREE.MeshStandardMaterial({
-        color: '#12181d',
-        roughness: 0.3,
-        metalness: 0.88,
+      neonCyan: new THREE.MeshStandardMaterial({
+        color: '#00f5d4',
+        emissive: '#00f5d4',
+        emissiveIntensity: 2.1,
+        roughness: 0.18,
       }),
-      brushedTitanium: new THREE.MeshStandardMaterial({
-        color: '#222d36',
+      darkSteel: new THREE.MeshPhysicalMaterial({
+        color: '#10161c',
         roughness: 0.28,
-        metalness: 0.9,
+        metalness: 0.88,
+        clearcoat: this.highQuality ? 0.45 : 0.0,
+        clearcoatRoughness: 0.2,
+      }),
+      brushedTitanium: new THREE.MeshPhysicalMaterial({
+        color: '#222d36',
+        roughness: 0.25,
+        metalness: 0.92,
+        clearcoat: this.highQuality ? 0.55 : 0.0,
+        clearcoatRoughness: 0.16,
       }),
     };
   }
@@ -534,20 +698,20 @@ export class AssetManager {
   regradeModelMaterial(mat) {
     // Strip pink/magenta/purple AI slop from imported GLBs into cohesive dark steel + phosphor green/teal/amber
     if (!mat) return;
-    mat.envMapIntensity = 1.2;
+    mat.envMapIntensity = 1.28;
     if (mat.emissive && mat.emissive.r + mat.emissive.g + mat.emissive.b > 0.05) {
       const hsl = {};
       mat.emissive.getHSL(hsl);
       if (hsl.h > 0.68 || hsl.h < 0.04) {
         mat.emissive.set('#00e65b');
         if (mat.color) mat.color.set('#00e65b');
-        mat.emissiveIntensity = Math.min(mat.emissiveIntensity || 1.3, 1.65);
+        mat.emissiveIntensity = Math.min(mat.emissiveIntensity || 1.3, 1.7);
       } else if (hsl.h >= 0.48 && hsl.h <= 0.62) {
         mat.emissive.set('#18d4a8');
         if (mat.color) mat.color.set('#18d4a8');
-        mat.emissiveIntensity = Math.min(mat.emissiveIntensity || 1.3, 1.55);
+        mat.emissiveIntensity = Math.min(mat.emissiveIntensity || 1.3, 1.6);
       } else {
-        mat.emissiveIntensity = Math.min(mat.emissiveIntensity || 1.3, 1.65);
+        mat.emissiveIntensity = Math.min(mat.emissiveIntensity || 1.3, 1.7);
       }
     }
   }

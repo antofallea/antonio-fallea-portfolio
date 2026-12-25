@@ -28,23 +28,23 @@ An interactive third-person 3D cyber-noir engineering portfolio built with **Thr
 
 ---
 
-## Pinned Flagship Studio Gallery
+## Flagship Studio Gallery
 
-| NEXUS AI Router Core | ChronoWeave Helix Pavilion |
+| MERIDIAN + AXIOM Formal Core | NEXUS AI Router Core |
 | :---: | :---: |
-| ![NEXUS AI Monument](public/renders/render_nexus_ai.png) | ![ChronoWeave Pavilion](public/renders/render_chronoweave.png) |
+| ![MERIDIAN + AXIOM Monument](public/renders/render_meridian.png) | ![NEXUS AI Monument](public/renders/render_nexus_ai.png) |
 
-| Relational Identity Structure Lab | VaultCloud VPN Monument |
+| ChronoWeave Helix Pavilion | Relational Identity Structure Lab |
 | :---: | :---: |
-| ![RIS Pavilion](public/renders/render_ris.png) | ![VaultCloud Pavilion](public/renders/render_vaultcloud.png) |
+| ![ChronoWeave Pavilion](public/renders/render_chronoweave.png) | ![RIS Pavilion](public/renders/render_ris.png) |
 
-| CyberDeck Pentest OS Monument | ROOT_CITADEL World Observatory |
+| VaultCloud VPN Monument | CyberDeck Pentest OS Monument |
 | :---: | :---: |
-| ![CyberDeck Pavilion](public/renders/render_cyberdeck.png) | ![Portfolio World](public/renders/render_portfolio_world.png) |
+| ![VaultCloud Pavilion](public/renders/render_vaultcloud.png) | ![CyberDeck Pavilion](public/renders/render_cyberdeck.png) |
 
 ---
 
-## Highlights (v3 Cyber-Noir Overhaul)
+## Highlights (v4 Cyber-Noir Hacking & Realism Overhaul)
 
 - **Focused Flagship Monuments (7 Monuments in 3D World & Main Radar)**:
   1. [**MERIDIAN + AXIOM**](https://github.com/antofallea/meridian) (`v1.0.0` · **92 Lean 4 Proofs** · **17-Tool MCP**) — 12-engine exact symbolic & formal AI verification kernel with Best-First & MCTS (PUCT) Lean 4 neural tree-search prover (*Ben-Sasson–Wigderson Thm 3.3*, *Cook–Levin `Circuit-SAT ≤_p 3-SAT`*, exponential `PARITY` bounds, Williams 3-SAT `6,009×` speedup)
@@ -56,16 +56,19 @@ An interactive third-person 3D cyber-noir engineering portfolio built with **Thr
   7. [**ROOT_CITADEL**](https://github.com/antofallea/antonio-fallea-portfolio) — This Three.js + GLSL + Blender 4.5 PBR interactive 3D metropolis
 - **Hidden Academic & Legacy Archive Vault (`/var/archive/unito`)**:
   - University projects (`RISC-TO CircuitVerse/Verilog CPU`, `System V IPC Cafeteria OS`, `Blinkin' Park PostgreSQL DB`, `OraPerOra TWEB`, `RAM Ricambi Vue 3/Vuex 4`, `ELO Clan War Bot`) are cleanly separated from the pinned flagships inside a discreet collapsible drawer and a secluded NW in-world bunker (`SEC-99`).
-- **Graphics & Visual Fidelity v3**:
-  - Custom GLSL **animated rain-ripple wet puddles**, dual-layer stormy night sky with distant sheet-lightning, nocturnal rainfall streaks, drifting volumetric steam/mist wisps, sodium-amber streetlight cones, blinking tower aviation beacons, live scrolling CRT Linux terminals, and ACES Filmic `UnrealBloomPass` + 35mm split-tone film grading.
-  - Non-blocking live GitHub API hydration keeping fork & star traction badges up to date.
+- **Graphics, Realism & Hacking UX v4**:
+  - **WebGL2 4× MSAA HalfFloat HDR pipeline**, **real-time planar mirror wet-plaza reflections (`Reflector`)**, physical clearcoat wet-asphalt/titanium materials (`MeshPhysicalMaterial`), animated **GLSL fiber-optic network conduits** linking Central Citadel to every flagship, **4 giant holographic skyline telemetry boards**, **sweeping volumetric atmospheric searchlights**, and **GSAP-choreographed glitch bursts**.
+  - **Netrunner Cyber-Vision (`[V]`)**: live screen-space Sobel wireframe contour & phosphor scanner mode in the post-processing shader.
+  - **Interactive In-World Root Shell (`[T]` / ``[`]`` / `>_ SHELL`)**: run live `lean verify`, `nmap citadel`, `warp <node>`, `cat <node>`, `vision`, `ls /pinned`, and `whoami` directly over the 3D metropolis, accompanied by procedural nocturnal rain & cyber-noir Web Audio synthesis.
 
 ## Controls
 
 - `W A S D` / Arrow keys — Move
 - `Shift` — Sprint
 - `E` — Inspect nearby monument or terminal
-- `M` or `Tab` — Toggle Pinned Flagships Showcase
+- `T` or `` ` `` — Toggle Interactive Hacker Shell (`lean verify`, `nmap citadel`, `warp meridian`)
+- `V` — Toggle Netrunner Cyber-Vision Optics (Sobel wireframe + tactical scanner)
+- `M` or `Tab` — Toggle Flagships Showcase
 - Drag mouse / touch — Orbit camera (Scroll to zoom)
 - Click any 3D monument or radar beacon — Walk / Warp directly there
 
