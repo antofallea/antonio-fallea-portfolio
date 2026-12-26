@@ -1,12 +1,25 @@
 import * as THREE from 'three';
+import gsap from 'gsap';
+import { CITADEL_CONFIG, QUALITY_PRESETS } from '../config/citadelConfig.js';
 
 export class Player {
-  constructor(scene, camera, assetManager, colliders, highQuality = true, onWaypointChange = null) {
+  constructor(
+    scene,
+    camera,
+    assetManager,
+    colliders,
+    qualityTier = 'ultra',
+    onWaypointChange = null,
+    engine = null
+  ) {
     this.scene = scene;
     this.camera = camera;
     this.assets = assetManager;
     this.colliders = colliders;
-    this.highQuality = highQuality;
+    this.engine = engine;
+    this.qualityTier = typeof qualityTier === 'boolean' ? (qualityTier ? 'ultra' : 'eco') : qualityTier;
+    this.preset = QUALITY_PRESETS[this.qualityTier] || QUALITY_PRESETS.ultra;
+    this.highQuality = this.qualityTier !== 'eco';
     this.onWaypointChange = onWaypointChange;
 
     this.group = new THREE.Group();
@@ -21,27 +34,163 @@ export class Player {
     this.mixer = null;
     this.actions = {};
     this.activeAction = null;
+    this.modelReadyPromise = null;
+
+    // Reskinned armor material handles for dynamic Sprint / Netrunner Vision reactions
+    this.visorMaterial = null;
+    this.accentStripMaterial = null;
+    this.armorMaterial = null;
+    this.reticleUniforms = null;
+    this.playerRimLight = null;
 
     this.keys = new Set();
     this.touch = new Set();
+
+    // Physical locomotion state
+    this.velocity = new THREE.Vector3();
+    this.bankAngle = 0;
+    this.stepPhase = 0;
+    this.lastStepSign = 1;
+    this.idleTime = 0;
+    this.headBobPhase = 0;
+
+    // Camera state machine: 'intro' | 'introSwoop' | 'thirdPerson' | 'warp' | 'inspect'
+    this.cameraMode = 'intro';
+    this.cameraIntroPhase = true;
+    this.introAngle = 0.42;
+
     this.cameraYaw = 0;
-    this.cameraPitch = 0.34;
-    this.cameraDistance = 8.4;
+    this.targetCameraYaw = 0;
+    this.cameraPitch = 0.32;
+    this.targetCameraPitch = 0.32;
+    this.cameraDistance = 8.2;
+    this.targetCameraDistance = 8.2;
+    this.terminalTilt = 0;
+    this.targetTerminalTilt = 0;
+
     this.target = this.group.position.clone();
+    this.currentLookAt = new THREE.Vector3(0, 5.2, 0);
+
+    // Active spline / inspect transition state
+    this._swoopState = null;
+    this._warpState = null;
+    this._inspectState = null;
+    this._viewOffsetRatio = 0; // animated 0 -> 1 for desktop left-42% monument framing
 
     this.destination = null;
     this.onArriveCallback = null;
     this.moving = false;
     this.sprinting = false;
-    this.cameraIntroPhase = true;
-    this.introAngle = 0.42;
+    this.visionActive = false;
 
     this.setupAvatar();
     this.setupListeners();
   }
 
+  createContactShadowTexture() {
+    const size = 128;
+    const c = document.createElement('canvas');
+    c.width = c.height = size;
+    const ctx = c.getContext('2d');
+    const grad = ctx.createRadialGradient(size / 2, size / 2, 4, size / 2, size / 2, size / 2);
+    grad.addColorStop(0, 'rgba(0, 0, 0, 0.78)');
+    grad.addColorStop(0.45, 'rgba(0, 0, 0, 0.44)');
+    grad.addColorStop(0.78, 'rgba(0, 0, 0, 0.14)');
+    grad.addColorStop(1, 'rgba(0, 0, 0, 0.0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, size, size);
+    const tex = new THREE.CanvasTexture(c);
+    return tex;
+  }
+
+  createDiegeticGroundReticle() {
+    // Ultra-subtle diegetic holographic ground projector (replaces flat green RTS ring!)
+    // Features razor-thin radial ticks, soft edge attenuation, and a dynamic forward heading chevron
+    this.reticleUniforms = {
+      uTime: { value: 0 },
+      uColor: { value: new THREE.Color('#00ff66') },
+      uSpeed: { value: 0 },
+    };
+
+    const mat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      uniforms: this.reticleUniforms,
+      vertexShader: `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform vec3 uColor;
+        uniform float uSpeed;
+        varying vec2 vUv;
+
+        void main() {
+          vec2 p = vUv * 2.0 - 1.0;
+          float r = length(p);
+          if (r > 1.0) discard;
+
+          float ang = atan(p.x, -p.y); // 0 along local +Z (forward after plane rotation)
+          // Hairline outer segmented ring
+          float ringDist = abs(r - 0.78);
+          float hairline = smoothstep(0.018, 0.004, ringDist);
+          float segMask = smoothstep(0.15, 0.35, abs(sin(ang * 4.0 + uTime * 0.35)));
+
+          // Subtle 16 radial micro-ticks
+          float tickBand = smoothstep(0.055, 0.01, abs(r - 0.85));
+          float ticks = smoothstep(0.92, 0.99, cos(ang * 16.0)) * tickBand;
+
+          // Dynamic directional chevron pointing forward along operative facing (+Y in UV)
+          vec2 fwd = vec2(p.x, p.y - 0.88);
+          float chevron = smoothstep(0.045, 0.01, abs(abs(fwd.x) * 1.4 + fwd.y) ) *
+                          step(-0.14, fwd.y) * step(fwd.y, 0.04) * step(abs(fwd.x), 0.14);
+
+          // Soft ambient center glow around boots
+          float innerGlow = exp(-r * r * 7.0) * (0.14 + uSpeed * 0.14);
+
+          float alpha = hairline * segMask * 0.38 + ticks * 0.34 + chevron * (0.55 + uSpeed * 0.35) + innerGlow;
+          alpha *= smoothstep(1.0, 0.88, r);
+          gl_FragColor = vec4(uColor * (1.0 + uSpeed * 0.45), clamp(alpha, 0.0, 0.72));
+        }
+      `,
+    });
+
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1.75, 1.75), mat);
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.y = 0.035;
+    return mesh;
+  }
+
   setupAvatar() {
-    this.assets.loadSoldier((gltf) => {
+    // True soft radial contact shadow anchored directly beneath the operative's boots
+    const shadowMat = new THREE.MeshBasicMaterial({
+      map: this.createContactShadowTexture(),
+      transparent: true,
+      depthWrite: false,
+      opacity: 0.86,
+    });
+    const contactShadow = new THREE.Mesh(new THREE.PlaneGeometry(1.55, 1.55), shadowMat);
+    contactShadow.rotation.x = -Math.PI / 2;
+    contactShadow.position.y = 0.025;
+    this.group.add(contactShadow);
+
+    // Diegetic holographic ground reticle (ultra-thin ticks + forward chevron)
+    const reticle = this.createDiegeticGroundReticle();
+    this.group.add(reticle);
+
+    // Subtle localized emerald/cyan tactical fill light (replaces harsh white PointLight!)
+    this.playerRimLight = new THREE.PointLight('#22f59a', 1.45, 7.5, 2.0);
+    this.playerRimLight.position.set(0, 2.4, -0.9);
+    this.group.add(this.playerRimLight);
+
+    // Load & cyber-noir reskin soldier.glb -> Matte Carbon/Obsidian Armor + Rain Clearcoat + HDR Visor
+    this.modelReadyPromise = this.assets.loadSoldierAsync().then((gltf) => {
       const model = gltf.scene;
       model.scale.setScalar(1.62);
       model.rotation.y = Math.PI;
@@ -49,12 +198,90 @@ export class Player {
       const bounds = new THREE.Box3().setFromObject(model);
       model.position.y = -bounds.min.y;
 
+      // Custom Cyber-Noir Operative PBR Materials
+      this.visorMaterial = new THREE.MeshStandardMaterial({
+        color: '#00ff66',
+        emissive: '#00ff66',
+        emissiveIntensity: 2.8,
+        roughness: 0.08,
+        metalness: 0.2,
+        toneMapped: false,
+      });
+
+      this.accentStripMaterial = new THREE.MeshStandardMaterial({
+        color: '#00ff66',
+        emissive: '#00ff66',
+        emissiveIntensity: 2.3,
+        roughness: 0.14,
+        metalness: 0.3,
+        toneMapped: false,
+      });
+
       model.traverse((node) => {
-        if (node.isMesh) {
-          node.castShadow = this.highQuality;
-          node.receiveShadow = this.highQuality;
+        if (!node.isMesh) return;
+        node.castShadow = this.preset.shadows;
+        node.receiveShadow = this.preset.shadows;
+
+        const mName = (node.material?.name || '').toLowerCase();
+        const nName = (node.name || '').toLowerCase();
+
+        if (mName.includes('visor') || nName.includes('visor')) {
+          node.material = this.visorMaterial;
+        } else {
+          // Preserve baked normal/roughness micro-detail from soldier.glb while stripping beige camo!
+          const orig = node.material;
+          this.armorMaterial = new THREE.MeshPhysicalMaterial({
+            color: '#0b1015',
+            metalness: 0.68,
+            roughness: 0.38,
+            normalMap: orig?.normalMap || null,
+            normalScale: orig?.normalScale ? orig.normalScale.clone() : new THREE.Vector2(1.1, 1.1),
+            aoMap: orig?.aoMap || null,
+            clearcoat: this.preset.clearcoat ? 0.82 : 0.0,
+            clearcoatRoughness: 0.16,
+            envMapIntensity: 1.15,
+            emissive: new THREE.Color('#02130c'),
+            emissiveIntensity: 0.18,
+          });
+          node.material = this.armorMaterial;
         }
       });
+
+      // Attach sleek cyber-noir emissive spine & collar micro-accents directly to torso/neck bones
+      let spineBone = null;
+      let neckBone = null;
+      model.traverse((obj) => {
+        if (obj.isBone) {
+          const bn = obj.name.toLowerCase();
+          if (bn.includes('spine2') || bn.includes('spine1')) spineBone = spineBone || obj;
+          if (bn.includes('neck') || bn.includes('head')) neckBone = neckBone || obj;
+        }
+      });
+
+      if (spineBone) {
+        // Subtle glowing dorsal neural-link spine nodes along back armor
+        const spineGroup = new THREE.Group();
+        for (let i = 0; i < 4; i++) {
+          const seg = new THREE.Mesh(
+            new THREE.BoxGeometry(0.022, 0.055, 0.018),
+            this.accentStripMaterial
+          );
+          seg.position.set(0, 0.04 + i * 0.075, -0.145);
+          spineGroup.add(seg);
+        }
+        spineBone.add(spineGroup);
+      }
+      if (neckBone) {
+        // Subtle cybernetic collar arc
+        const collar = new THREE.Mesh(
+          new THREE.TorusGeometry(0.095, 0.0085, 8, 24, Math.PI * 1.25),
+          this.accentStripMaterial
+        );
+        collar.rotation.x = Math.PI / 2;
+        collar.rotation.z = -Math.PI * 0.125;
+        collar.position.set(0, 0.01, -0.01);
+        neckBone.add(collar);
+      }
 
       this.characterGroup.add(model);
       this.mixer = new THREE.AnimationMixer(model);
@@ -64,26 +291,47 @@ export class Player {
       });
 
       this.switchAnimation('Idle');
+      return model;
     });
+  }
 
-    // Crisp tactical phosphor-green locator reticle beneath Antonio
-    const footRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.56, 0.63, 32),
-      new THREE.MeshBasicMaterial({
-        color: '#00ff66',
-        transparent: true,
-        opacity: 0.58,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-      })
-    );
-    footRing.rotation.x = -Math.PI / 2;
-    footRing.position.y = 0.04;
-    this.group.add(footRing);
+  setQuality(tier) {
+    this.qualityTier = tier;
+    this.preset = QUALITY_PRESETS[tier] || QUALITY_PRESETS.ultra;
+    this.highQuality = tier !== 'eco';
+    if (this.armorMaterial) {
+      this.armorMaterial.clearcoat = this.preset.clearcoat ? 0.82 : 0.0;
+    }
+    this.characterGroup.traverse((n) => {
+      if (n.isMesh) {
+        n.castShadow = this.preset.shadows;
+        n.receiveShadow = this.preset.shadows;
+      }
+    });
+  }
 
-    const playerLight = new THREE.PointLight('#d6e6ec', 4.6, 12, 2);
-    playerLight.position.set(0, 3.6, 2.2);
-    this.group.add(playerLight);
+  setVisionState(active) {
+    this.visionActive = Boolean(active);
+    const targetHex = this.visionActive ? '#00f5d4' : '#00ff66';
+    const targetColor = new THREE.Color(targetHex);
+    if (this.visorMaterial) {
+      gsap.to(this.visorMaterial.color, { r: targetColor.r, g: targetColor.g, b: targetColor.b, duration: 0.45 });
+      gsap.to(this.visorMaterial.emissive, { r: targetColor.r, g: targetColor.g, b: targetColor.b, duration: 0.45 });
+    }
+    if (this.accentStripMaterial) {
+      gsap.to(this.accentStripMaterial.color, { r: targetColor.r, g: targetColor.g, b: targetColor.b, duration: 0.45 });
+      gsap.to(this.accentStripMaterial.emissive, { r: targetColor.r, g: targetColor.g, b: targetColor.b, duration: 0.45 });
+    }
+    if (this.reticleUniforms) {
+      gsap.to(this.reticleUniforms.uColor.value, { r: targetColor.r, g: targetColor.g, b: targetColor.b, duration: 0.45 });
+    }
+    if (this.playerRimLight) {
+      gsap.to(this.playerRimLight.color, { r: targetColor.r, g: targetColor.g, b: targetColor.b, duration: 0.45 });
+    }
+  }
+
+  setTerminalOpen(open) {
+    this.targetTerminalTilt = open ? 0.14 : 0.0;
   }
 
   switchAnimation(name) {
@@ -91,14 +339,15 @@ export class Player {
     const next = this.actions[name] || this.actions.Idle;
     if (!next || this.activeAction === next) return;
 
-    if (this.activeAction) this.activeAction.fadeOut(0.16);
-    next.reset().fadeIn(0.16).play();
+    if (this.activeAction) this.activeAction.fadeOut(0.2);
+    next.reset().fadeIn(0.2).play();
     this.activeAction = next;
   }
 
   setupListeners() {
     window.addEventListener('keydown', (e) => {
       if (e.target && ['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
+      if (this.cameraMode === 'inspect' || this.cameraMode === 'warp') return;
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(e.code)) {
         e.preventDefault();
         this.keys.add(e.code);
@@ -123,9 +372,9 @@ export class Player {
     window.addEventListener(
       'wheel',
       (e) => {
-        if (this.cameraIntroPhase) return;
-        this.cameraDistance = THREE.MathUtils.clamp(
-          this.cameraDistance + e.deltaY * 0.0085,
+        if (this.cameraMode !== 'thirdPerson') return;
+        this.targetCameraDistance = THREE.MathUtils.clamp(
+          this.targetCameraDistance + e.deltaY * 0.008,
           5.2,
           15.5
         );
@@ -134,11 +383,89 @@ export class Player {
     );
   }
 
-  setIntroPhase(active) {
-    this.cameraIntroPhase = active;
-    if (!active) {
-      this.target.copy(this.group.position);
+  // Smooth Catmull-Rom cinematic crane dive from intro orbit down into third-person operative camera (~1.35s)
+  startIntroSwoop(onComplete = null) {
+    if (!this.cameraIntroPhase) {
+      if (onComplete) onComplete();
+      return;
     }
+    this.cameraIntroPhase = false;
+    this.target.copy(this.group.position);
+
+    const startPos = this.camera.position.clone();
+    const endPos = this.computeThirdPersonCamPos();
+    const startLook = new THREE.Vector3(0, 5.2, 0);
+    const endLook = this.group.position.clone().add(new THREE.Vector3(0, 2.0, 0));
+
+    if (CITADEL_CONFIG.reducedMotion) {
+      this.camera.position.copy(endPos);
+      this.currentLookAt.copy(endLook);
+      this.camera.lookAt(endLook);
+      this.cameraMode = 'thirdPerson';
+      this.engine?.setFocusBlur?.(0, 0.15);
+      if (onComplete) onComplete();
+      return;
+    }
+
+    const mid1 = startPos.clone().lerp(endPos, 0.36);
+    mid1.y = Math.max(mid1.y, 11.5);
+    mid1.x += Math.sign(startPos.x || 1) * 5.2;
+
+    const mid2 = startPos.clone().lerp(endPos, 0.74);
+    mid2.y = Math.max(endPos.y + 3.4, 6.2);
+
+    const curve = new THREE.CatmullRomCurve3([startPos, mid1, mid2, endPos]);
+    const dur = CITADEL_CONFIG.introSwoopDuration;
+
+    this.cameraMode = 'introSwoop';
+    this._swoopState = {
+      progress: 0,
+      curve,
+      startLook,
+      endLook,
+    };
+
+    // Rack-focus clears smoothly as camera descends onto the operative
+    this.engine?.setFocusBlur?.(0.65, 0);
+    this.engine?.setFocusBlur?.(0.0, dur * 0.85);
+
+    gsap.to(this._swoopState, {
+      progress: 1,
+      duration: dur,
+      ease: 'expo.out',
+      onUpdate: () => {
+        if (!this._swoopState) return;
+        const t = this._swoopState.progress;
+        const pos = this._swoopState.curve.getPoint(t);
+        this.camera.position.copy(pos);
+        this.currentLookAt.lerpVectors(this._swoopState.startLook, this._swoopState.endLook, Math.min(1, t * 1.15));
+        this.camera.lookAt(this.currentLookAt);
+      },
+      onComplete: () => {
+        this._swoopState = null;
+        this.cameraMode = 'thirdPerson';
+        if (onComplete) onComplete();
+      },
+    });
+  }
+
+  setIntroPhase(active) {
+    if (!active) {
+      this.startIntroSwoop();
+    } else {
+      this.cameraIntroPhase = true;
+      this.cameraMode = 'intro';
+    }
+  }
+
+  computeThirdPersonCamPos() {
+    const pitch = THREE.MathUtils.clamp(this.cameraPitch + this.terminalTilt, 0.14, 0.78);
+    const dist = this.cameraDistance;
+    const horizDist = Math.cos(pitch) * dist;
+    const vertDist = Math.sin(pitch) * dist + 1.55;
+    return this.group.position.clone().add(
+      new THREE.Vector3(Math.sin(this.cameraYaw) * horizDist, vertDist, Math.cos(this.cameraYaw) * horizDist)
+    );
   }
 
   travelTo(position, onArrive = null) {
@@ -154,14 +481,13 @@ export class Player {
     if (this.onWaypointChange) this.onWaypointChange(null);
   }
 
-  warpTo(place) {
-    // Compute a clear scenic standing point where BOTH Antonio AND the camera behind him have zero occlusion
+  computeClearLandingForPlace(place) {
     const toCenter = new THREE.Vector3(-place.position.x, 0, -place.position.z);
     if (toCenter.lengthSq() < 0.01) toCenter.set(0, 0, 1);
     toCenter.normalize();
 
     const isClearSightline = (dir) => {
-      const stand = place.position.clone().addScaledVector(dir, 6.2);
+      const stand = place.position.clone().addScaledVector(dir, 6.4);
       const camPos = place.position.clone().addScaledVector(dir, 14.2);
       const midPos = place.position.clone().addScaledVector(dir, 10.2);
       return this.free(stand) && this.free(midPos) && this.free(camPos);
@@ -179,27 +505,223 @@ export class Player {
       }
     }
 
-    const dest = place.position.clone().addScaledVector(chosenDir, 6.2);
+    const dest = place.position.clone().addScaledVector(chosenDir, 6.4);
     dest.y = 0.06;
-
-    this.clearDestination();
-    this.group.position.copy(dest);
-    this.target.copy(dest);
-
-    // Turn Antonio & camera cleanly toward the sculpted Blender pavilion
     const lookDir = place.position.clone().sub(dest);
     const facing = Math.atan2(lookDir.x, lookDir.z);
-    this.group.rotation.y = facing;
-    this.cameraYaw = facing + Math.PI;
-    this.cameraPitch = 0.30;
+    return { dest, facing, chosenDir };
+  }
+
+  // High-speed cinematic parabolic spline flight (0.95s–1.15s) over Citadel rooftops with FOV surge!
+  warpTo(place, onArrive = null) {
+    if (!place || !place.position) return;
+    if (this.cameraMode === 'inspect') {
+      this.exitInspect(true);
+    }
+    if (this._warpState?.tween) {
+      this._warpState.tween.kill();
+    }
+
+    const { dest, facing } = this.computeClearLandingForPlace(place);
+    this.clearDestination();
+    this.velocity.set(0, 0, 0);
+
+    const endYaw = facing + Math.PI;
+    const endPitch = 0.29;
+    const endHoriz = Math.cos(endPitch) * this.targetCameraDistance;
+    const endVert = Math.sin(endPitch) * this.targetCameraDistance + 1.55;
+    const endCamPos = dest
+      .clone()
+      .add(new THREE.Vector3(Math.sin(endYaw) * endHoriz, endVert, Math.cos(endYaw) * endHoriz));
+    const endLook = place.position.clone().add(new THREE.Vector3(0, 3.2, 0));
+
+    if (CITADEL_CONFIG.reducedMotion) {
+      this.group.position.copy(dest);
+      this.target.copy(dest);
+      this.group.rotation.y = facing;
+      this.cameraYaw = this.targetCameraYaw = endYaw;
+      this.cameraPitch = this.targetCameraPitch = endPitch;
+      this.camera.position.copy(endCamPos);
+      this.camera.lookAt(endLook);
+      this.cameraMode = 'thirdPerson';
+      if (onArrive) onArrive(place);
+      return;
+    }
+
+    const startCamPos = this.camera.position.clone();
+    const startLook = this.currentLookAt.clone();
+    const travelDist = startCamPos.distanceTo(endCamPos);
+    const peakHeight = THREE.MathUtils.clamp(12.5 + travelDist * 0.22, 13.5, 25.0);
+
+    const p1 = startCamPos.clone().lerp(endCamPos, 0.32);
+    p1.y = Math.max(startCamPos.y + 4.5, peakHeight * 0.92);
+    const p2 = startCamPos.clone().lerp(endCamPos, 0.68);
+    p2.y = Math.max(endCamPos.y + 5.0, peakHeight);
+
+    const camCurve = new THREE.CatmullRomCurve3([startCamPos, p1, p2, endCamPos]);
+    const dur = THREE.MathUtils.clamp(CITADEL_CONFIG.warpDuration * (0.85 + travelDist / 90), 0.9, 1.2);
+    const baseFov = CITADEL_CONFIG.baseFov;
+    const peakFov = CITADEL_CONFIG.warpPeakFov;
+
+    // Relocate operative to landing spot mid-flight while hidden behind high altitude arc
+    let movedOperative = false;
+    this.cameraMode = 'warp';
+    this.cameraIntroPhase = false;
+
+    const state = { t: 0 };
+    const tween = gsap.to(state, {
+      t: 1,
+      duration: dur,
+      ease: 'power2.inOut',
+      onUpdate: () => {
+        const t = state.t;
+        const pos = camCurve.getPoint(t);
+        this.camera.position.copy(pos);
+
+        // Smooth FOV surge 50 -> 78 -> 50 + motion streaks & chromatic aberration pulse
+        const bell = Math.sin(t * Math.PI);
+        const fov = baseFov + (peakFov - baseFov) * Math.pow(bell, 0.85);
+        if (Math.abs(this.camera.fov - fov) > 0.02) {
+          this.camera.fov = fov;
+          this.camera.updateProjectionMatrix();
+        }
+        this.engine?.setSpeedPulse?.(bell * 1.15);
+
+        if (!movedOperative && t > 0.55) {
+          movedOperative = true;
+          this.group.position.copy(dest);
+          this.target.copy(dest);
+          this.group.rotation.y = facing;
+        }
+
+        const lookLerp = THREE.MathUtils.smoothstep(t, 0.08, 0.92);
+        this.currentLookAt.lerpVectors(startLook, endLook, lookLerp);
+        this.camera.lookAt(this.currentLookAt);
+      },
+      onComplete: () => {
+        if (!movedOperative) {
+          this.group.position.copy(dest);
+          this.target.copy(dest);
+          this.group.rotation.y = facing;
+        }
+        this.cameraYaw = this.targetCameraYaw = endYaw;
+        this.cameraPitch = this.targetCameraPitch = endPitch;
+        this.camera.fov = baseFov;
+        this.camera.updateProjectionMatrix();
+        this.engine?.setSpeedPulse?.(0);
+        this._warpState = null;
+        this.cameraMode = 'thirdPerson';
+        // Subtle boot splash on arrival
+        this.assets.emitFootstepRipple(dest.x, dest.z, 1.35);
+        if (onArrive) onArrive(place);
+      },
+    });
+    this._warpState = { state, tween };
+  }
+
+  // 3D-to-UI Inspection Mode: frames the live rotating monument in the LEFT ~42% of the viewport
+  // while the translucent glass Dossier panel opens on the right ~58%!
+  enterInspect(place) {
+    if (!place || !place.position) return;
+    if (this._warpState?.tween) {
+      this._warpState.tween.kill();
+      this._warpState = null;
+    }
+
+    const isDesktopSplit = window.innerWidth >= 900;
+    const monumentCenter = place.position.clone().add(new THREE.Vector3(0, 3.6, 0));
+
+    // Approach direction from central plaza or player so view is unobstructed
+    const toView = this.group.position.clone().sub(place.position);
+    toView.y = 0;
+    if (toView.lengthSq() < 1.0) {
+      toView.set(-place.position.x, 0, -place.position.z);
+    }
+    if (toView.lengthSq() < 0.01) toView.set(0, 0, 1);
+    toView.normalize();
+
+    const baseAngle = Math.atan2(toView.x, toView.z);
+    const radius = place.procedural === 'meridian' ? 11.4 : 10.4;
+    const camHeight = place.procedural === 'meridian' ? 5.6 : 5.0;
+
+    this._inspectState = {
+      place,
+      center: monumentCenter,
+      angle: baseAngle,
+      radius,
+      height: camHeight,
+      desktopSplit: isDesktopSplit,
+      blend: 0,
+      startCamPos: this.camera.position.clone(),
+      startLookAt: this.currentLookAt.clone(),
+    };
+
+    this.cameraMode = 'inspect';
+    this.keys.clear();
+    this.clearDestination();
+
+    const dur = CITADEL_CONFIG.reducedMotion ? 0.25 : CITADEL_CONFIG.inspectTransitionDuration;
+    gsap.to(this._inspectState, {
+      blend: 1,
+      duration: dur,
+      ease: 'power3.out',
+    });
+
+    // Shift camera frustum so the 3D subject sits centered inside the left 42% viewport window!
+    gsap.killTweensOf(this, '_viewOffsetRatio');
+    gsap.to(this, {
+      _viewOffsetRatio: isDesktopSplit ? 1 : 0,
+      duration: dur,
+      ease: 'power3.out',
+      onUpdate: () => this.applyInspectViewOffset(),
+    });
+  }
+
+  exitInspect(immediate = false) {
+    if (this.cameraMode !== 'inspect' && !this._inspectState) return;
+    this._inspectState = null;
+    this.cameraMode = 'thirdPerson';
+
+    gsap.killTweensOf(this, '_viewOffsetRatio');
+    if (immediate || CITADEL_CONFIG.reducedMotion) {
+      this._viewOffsetRatio = 0;
+      this.camera.clearViewOffset();
+      this.camera.updateProjectionMatrix();
+    } else {
+      gsap.to(this, {
+        _viewOffsetRatio: 0,
+        duration: 0.55,
+        ease: 'power3.out',
+        onUpdate: () => this.applyInspectViewOffset(),
+        onComplete: () => {
+          this.camera.clearViewOffset();
+          this.camera.updateProjectionMatrix();
+        },
+      });
+    }
+  }
+
+  applyInspectViewOffset() {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    if (this._viewOffsetRatio <= 0.002 || w < 900) {
+      this.camera.clearViewOffset();
+      this.camera.updateProjectionMatrix();
+      return;
+    }
+    // Positive x offset shifts the rendered viewport rightward -> moves 3D subject cleanly into left ~42%
+    const xOffset = w * 0.275 * this._viewOffsetRatio;
+    this.camera.setViewOffset(w, h, xOffset, 0, w, h);
+    this.camera.updateProjectionMatrix();
   }
 
   resetToBase() {
-    this.clearDestination();
-    this.group.position.set(0, 0.06, 13.8);
-    this.group.rotation.y = Math.PI;
-    this.cameraYaw = 0;
-    this.target.copy(this.group.position);
+    if (this.cameraMode === 'inspect') this.exitInspect(true);
+    this.warpTo({
+      id: 'base',
+      short: 'SEC-00 // ROOT CITADEL',
+      position: new THREE.Vector3(0, 0, 7.4),
+    });
   }
 
   free(pos) {
@@ -222,7 +744,6 @@ export class Player {
       this.group.position.copy(next);
       return true;
     }
-    // Try sliding smoothly along X or Z axis individually
     const slideX = this.group.position.clone().add(new THREE.Vector3(deltaVec.x, 0, 0));
     if (Math.abs(deltaVec.x) > 1e-4 && this.free(slideX)) {
       this.group.position.copy(slideX);
@@ -240,7 +761,7 @@ export class Player {
     return current + Math.atan2(Math.sin(target - current), Math.cos(target - current)) * amount;
   }
 
-  updateMovement(delta) {
+  updateMovement(delta, time) {
     const raw = new THREE.Vector3(
       (this.keys.has('KeyD') || this.keys.has('ArrowRight') || this.touch.has('right') ? 1 : 0) -
         (this.keys.has('KeyA') || this.keys.has('ArrowLeft') || this.touch.has('left') ? 1 : 0),
@@ -251,87 +772,233 @@ export class Player {
 
     const forward = new THREE.Vector3(-Math.sin(this.cameraYaw), 0, -Math.cos(this.cameraYaw));
     const right = new THREE.Vector3(Math.cos(this.cameraYaw), 0, -Math.sin(this.cameraYaw));
-    const input = forward.multiplyScalar(-raw.z).add(right.multiplyScalar(raw.x));
+    const desiredDir = forward.multiplyScalar(-raw.z).add(right.multiplyScalar(raw.x));
 
     this.group.position.y = 0.06;
-    let moving = false;
+    let targetVel = new THREE.Vector3();
+    let wantsMove = false;
     this.sprinting = this.keys.has('Shift');
 
-    if (input.lengthSq() > 0.0001) {
+    if (desiredDir.lengthSq() > 0.0001) {
       if (this.destination) this.clearDestination();
-      moving = true;
-      const speed = this.sprinting ? 14.2 : 8.6;
-      input.normalize().multiplyScalar(speed * delta);
-      this.moveWithSlide(input);
-      this.group.rotation.y = this.turnAngle(this.group.rotation.y, Math.atan2(input.x, input.z), 0.22);
+      wantsMove = true;
+      const maxSpeed = this.sprinting ? 14.5 : 8.4;
+      targetVel.copy(desiredDir).normalize().multiplyScalar(maxSpeed);
     } else if (this.destination) {
       const diff = this.destination.clone().sub(this.group.position);
       diff.y = 0;
-      if (diff.length() < 0.75) {
+      const dist = diff.length();
+      if (dist < 0.78) {
         const cb = this.onArriveCallback;
         this.clearDestination();
         if (cb) cb();
       } else {
-        moving = true;
-        this.sprinting = diff.length() > 14;
-        const speed = this.sprinting ? 13.0 : 9.2;
-        const step = diff.normalize().multiplyScalar(speed * delta);
-        const moved = this.moveWithSlide(step);
-        if (moved) {
-          this.group.rotation.y = this.turnAngle(this.group.rotation.y, Math.atan2(step.x, step.z), 0.18);
-        } else {
-          this.clearDestination();
-        }
+        wantsMove = true;
+        this.sprinting = dist > 14;
+        const maxSpeed = this.sprinting ? 13.4 : 8.8;
+        targetVel.copy(diff).normalize().multiplyScalar(maxSpeed);
       }
     }
 
-    this.moving = moving;
+    // Physical inertia: responsive acceleration + smooth deceleration damping
+    const accel = wantsMove ? 11.5 : 13.0;
+    this.velocity.lerp(targetVel, 1 - Math.exp(-delta * accel));
+
+    const speed = this.velocity.length();
+    this.moving = speed > 0.35;
+
+    if (this.moving) {
+      const stepVec = this.velocity.clone().multiplyScalar(delta);
+      const moved = this.moveWithSlide(stepVec);
+      if (!moved && this.destination) {
+        this.clearDestination();
+        this.velocity.set(0, 0, 0);
+      }
+
+      // Compute yaw turn rate & apply subtle athletic lean/banking into curves
+      const targetYaw = Math.atan2(this.velocity.x, this.velocity.z);
+      const prevYaw = this.group.rotation.y;
+      const nextYaw = this.turnAngle(prevYaw, targetYaw, 1 - Math.exp(-delta * 13.5));
+      const yawDelta = Math.atan2(Math.sin(nextYaw - prevYaw), Math.cos(nextYaw - prevYaw));
+      this.group.rotation.y = nextYaw;
+
+      const desiredBank = CITADEL_CONFIG.reducedMotion
+        ? 0
+        : THREE.MathUtils.clamp(-yawDelta * 1.9 * (this.sprinting ? 1.35 : 0.9), -0.14, 0.14);
+      this.bankAngle = THREE.MathUtils.lerp(this.bankAngle, desiredBank, 1 - Math.exp(-delta * 10));
+      const forwardLean = CITADEL_CONFIG.reducedMotion ? 0 : this.sprinting ? 0.085 : 0.03;
+      this.characterGroup.rotation.z = this.bankAngle;
+      this.characterGroup.rotation.x = THREE.MathUtils.lerp(
+        this.characterGroup.rotation.x,
+        forwardLean,
+        1 - Math.exp(-delta * 8)
+      );
+
+      // Rhythmic wet-asphalt footstep ripple emitter beneath alternating boots
+      const stepFreq = this.sprinting ? 11.8 : 7.8;
+      this.stepPhase += delta * stepFreq;
+      const sign = Math.sin(this.stepPhase) >= 0 ? 1 : -1;
+      if (sign !== this.lastStepSign) {
+        this.lastStepSign = sign;
+        const sideOffset = sign * 0.18;
+        const rx = Math.cos(this.group.rotation.y) * sideOffset;
+        const rz = -Math.sin(this.group.rotation.y) * sideOffset;
+        this.assets.emitFootstepRipple(
+          this.group.position.x + rx,
+          this.group.position.z + rz,
+          this.sprinting ? 1.25 : 0.78
+        );
+      }
+      this.headBobPhase += delta * (this.sprinting ? 12.2 : 7.6);
+    } else {
+      // Subtle idle breathing & tactical look-around poise
+      this.idleTime += delta;
+      this.bankAngle = THREE.MathUtils.lerp(this.bankAngle, 0, 1 - Math.exp(-delta * 9));
+      this.characterGroup.rotation.z = this.bankAngle;
+      this.characterGroup.rotation.x = THREE.MathUtils.lerp(
+        this.characterGroup.rotation.x,
+        0,
+        1 - Math.exp(-delta * 8)
+      );
+      if (!CITADEL_CONFIG.reducedMotion) {
+        this.characterGroup.position.y = Math.sin(this.idleTime * 2.1) * 0.016;
+        this.characterGroup.rotation.y = Math.sin(this.idleTime * 0.55) * 0.055;
+      }
+    }
+
+    // Dynamic armor emissive & diegetic reticle response during Sprint
+    const normSpeed = THREE.MathUtils.clamp(speed / 14.5, 0, 1);
+    if (this.reticleUniforms) {
+      this.reticleUniforms.uTime.value = time;
+      this.reticleUniforms.uSpeed.value = normSpeed;
+    }
+    const emissiveBoost = this.sprinting && this.moving ? 1.48 : 1.0;
+    if (this.visorMaterial) {
+      this.visorMaterial.emissiveIntensity = THREE.MathUtils.lerp(
+        this.visorMaterial.emissiveIntensity,
+        2.8 * emissiveBoost,
+        0.12
+      );
+    }
+    if (this.accentStripMaterial) {
+      this.accentStripMaterial.emissiveIntensity = THREE.MathUtils.lerp(
+        this.accentStripMaterial.emissiveIntensity,
+        2.3 * emissiveBoost,
+        0.12
+      );
+    }
+
+    // Smooth Sprint FOV ramp (50° -> 62°) & subtle peripheral wind speed-lines
+    if (this.cameraMode === 'thirdPerson') {
+      const wantSprintFx = this.moving && this.sprinting && !CITADEL_CONFIG.reducedMotion;
+      const targetFov = wantSprintFx ? CITADEL_CONFIG.sprintFov : CITADEL_CONFIG.baseFov;
+      if (Math.abs(this.camera.fov - targetFov) > 0.02) {
+        this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, 1 - Math.exp(-delta * 6.5));
+        this.camera.updateProjectionMatrix();
+      }
+      this.engine?.setSpeedPulse?.(wantSprintFx ? 0.52 : 0.0);
+    }
+
     if (this.mixer) {
+      const clipSpeed = this.sprinting ? 1.15 : 1.0;
+      this.mixer.timeScale = clipSpeed;
       this.mixer.update(delta);
-      const clip = !moving ? 'Idle' : this.sprinting ? 'Run' : 'Walk';
+      const clip = !this.moving ? 'Idle' : this.sprinting ? 'Run' : 'Walk';
       this.switchAnimation(clip);
     }
   }
 
   updateCamera(delta) {
-    if (this.cameraIntroPhase) {
-      // Sweeping dramatic architectural cinema crane orbit around the Central Citadel!
-      this.introAngle += delta * 0.14;
+    if (this.cameraMode === 'intro') {
+      // Slow sweeping architectural cinema crane orbit around the live 3D Citadel behind the boot screen
+      const orbitSpeed = CITADEL_CONFIG.reducedMotion ? 0.04 : 0.13;
+      this.introAngle += delta * orbitSpeed;
       const radius = 34;
       const targetPos = new THREE.Vector3(
         Math.sin(this.introAngle) * radius,
-        16.5 + Math.sin(this.introAngle * 1.5) * 2.5,
+        15.8 + Math.sin(this.introAngle * 1.4) * 2.2,
         Math.cos(this.introAngle) * radius
       );
       this.camera.position.lerp(targetPos, 1 - Math.exp(-delta * 3.5));
-      this.camera.lookAt(0, 5.2, 0);
+      this.currentLookAt.set(0, 5.2, 0);
+      this.camera.lookAt(this.currentLookAt);
       return;
     }
 
-    const smoothing = 1 - Math.exp(-delta * 7.5);
-    this.target.lerp(this.group.position, 1 - Math.exp(-delta * 10));
+    if (this.cameraMode === 'introSwoop' || this.cameraMode === 'warp') {
+      return;
+    }
 
-    const zoomOut = this.sprinting ? 1.15 : this.moving ? 0.35 : 0;
+    if (this.cameraMode === 'inspect' && this._inspectState) {
+      const st = this._inspectState;
+      const orbitRate = CITADEL_CONFIG.reducedMotion ? 0.03 : 0.16;
+      st.angle += delta * orbitRate;
+
+      const idealPos = new THREE.Vector3(
+        st.center.x + Math.sin(st.angle) * st.radius,
+        st.height + Math.sin(st.angle * 1.5) * 0.25,
+        st.center.z + Math.cos(st.angle) * st.radius
+      );
+
+      this.camera.position.lerpVectors(st.startCamPos, idealPos, st.blend);
+      this.currentLookAt.lerpVectors(st.startLookAt, st.center, st.blend);
+      this.camera.lookAt(this.currentLookAt);
+      return;
+    }
+
+    // Damped third-person orbital camera with subtle sprint headbob & terminal tilt-up
+    const damp = 1 - Math.exp(-delta * 10.5);
+    this.cameraYaw = THREE.MathUtils.lerp(this.cameraYaw, this.targetCameraYaw, damp);
+    this.cameraPitch = THREE.MathUtils.lerp(this.cameraPitch, this.targetCameraPitch, damp);
+    this.cameraDistance = THREE.MathUtils.lerp(this.cameraDistance, this.targetCameraDistance, damp);
+    this.terminalTilt = THREE.MathUtils.lerp(this.terminalTilt, this.targetTerminalTilt, 1 - Math.exp(-delta * 7.5));
+
+    const smoothing = 1 - Math.exp(-delta * 8.2);
+    this.target.lerp(this.group.position, 1 - Math.exp(-delta * 11));
+
+    const zoomOut = this.sprinting && this.moving ? 1.1 : this.moving ? 0.3 : 0;
     const dist = this.cameraDistance + zoomOut;
-    const pitch = THREE.MathUtils.clamp(this.cameraPitch, 0.14, 0.78);
+    const pitch = THREE.MathUtils.clamp(this.cameraPitch - this.terminalTilt * 0.45, 0.14, 0.78);
 
     const horizDist = Math.cos(pitch) * dist;
-    const vertDist = Math.sin(pitch) * dist + 1.6;
+    const vertDist = Math.max(1.15, Math.sin(pitch) * dist + 1.55);
 
-    const offset = new THREE.Vector3(
-      Math.sin(this.cameraYaw) * horizDist,
-      vertDist,
-      Math.cos(this.cameraYaw) * horizDist
+    const headBob =
+      this.moving && !CITADEL_CONFIG.reducedMotion
+        ? Math.sin(this.headBobPhase) * (this.sprinting ? 0.055 : 0.025)
+        : 0;
+
+    const desiredCamPos = this.target.clone().add(
+      new THREE.Vector3(
+        Math.sin(this.cameraYaw) * horizDist,
+        vertDist + headBob,
+        Math.cos(this.cameraYaw) * horizDist
+      )
     );
+    // Clean ground collision clamp
+    desiredCamPos.y = Math.max(desiredCamPos.y, 1.05);
 
-    const lookAt = this.target.clone().add(new THREE.Vector3(0, 2.05, 0));
-    this.camera.position.lerp(this.target.clone().add(offset), smoothing);
-    this.camera.lookAt(lookAt);
+    // Subtle look-up lift when Root Shell is open so operative & monolith stay visible above console
+    const lookLift = 2.0 + this.terminalTilt * 4.2;
+    const desiredLookAt = this.target.clone().add(new THREE.Vector3(0, lookLift, 0));
+
+    this.camera.position.lerp(desiredCamPos, smoothing);
+    this.currentLookAt.lerp(desiredLookAt, smoothing);
+    this.camera.lookAt(this.currentLookAt);
   }
 
-  update(delta) {
-    if (!this.cameraIntroPhase) {
-      this.updateMovement(delta);
+  // Smooth orbital input helper for drag-orbit
+  orbitBy(deltaYaw, deltaPitch) {
+    if (this.cameraMode !== 'thirdPerson') return;
+    this.targetCameraYaw -= deltaYaw;
+    this.targetCameraPitch = THREE.MathUtils.clamp(this.targetCameraPitch + deltaPitch, 0.16, 0.74);
+  }
+
+  update(delta, time = 0) {
+    if (this.cameraMode === 'thirdPerson') {
+      this.updateMovement(delta, time);
+    } else if (this.mixer) {
+      this.mixer.update(delta);
     }
     this.updateCamera(delta);
   }

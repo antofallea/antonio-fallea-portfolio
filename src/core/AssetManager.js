@@ -1,26 +1,60 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import gsap from 'gsap';
+import { CITADEL_CONFIG, QUALITY_PRESETS } from '../config/citadelConfig.js';
 
 import soldierAsset from '../assets/soldier.glb?url';
 import asphaltColor from '../assets/pbr/asphalt-color.jpg';
 import asphaltNormal from '../assets/pbr/asphalt-normal.jpg';
 
 export class AssetManager {
-  constructor(renderer, highQuality = true) {
+  constructor(renderer, qualityTier = 'ultra') {
     this.renderer = renderer;
-    this.highQuality = highQuality;
+    this.qualityTier = typeof qualityTier === 'boolean' ? (qualityTier ? 'ultra' : 'eco') : qualityTier;
+    this.preset = QUALITY_PRESETS[this.qualityTier] || QUALITY_PRESETS.ultra;
+    this.highQuality = this.qualityTier !== 'eco';
+
     this.textureLoader = new THREE.TextureLoader();
     this.gltfLoader = new GLTFLoader();
+    this._decodersLoaded = false;
 
     this.geometries = new Map();
     this.modelCache = new Map();
     this.materials = {};
     this.terminalScreens = [];
-    this.puddleMaterials = [];
-    this.conduitMaterials = [];
+    this.conduitMaterials = new Map();
     this.holoMaterials = [];
+    this.windowShaders = [];
+    this.treeCanopyMaterials = [];
+    this._currentTime = 0;
+    this._stepIndex = 0;
+
+    // Shared real-time uniforms for wet asphalt puddles, rain ripples, footstep splashes & 3D sonar
+    this.wetUniforms = {
+      uTime: { value: 0 },
+      uPuddleRefl: { value: CITADEL_CONFIG.puddleReflectivity },
+      uRippleStrength: { value: CITADEL_CONFIG.rippleStrength },
+      uRainIntensity: { value: CITADEL_CONFIG.rainIntensity },
+      uStepRipples: {
+        value: [
+          new THREE.Vector4(999, 999, -99, 0),
+          new THREE.Vector4(999, 999, -99, 0),
+          new THREE.Vector4(999, 999, -99, 0),
+          new THREE.Vector4(999, 999, -99, 0),
+        ],
+      },
+      uSonarOrigin: { value: new THREE.Vector3(0, 0, 0) },
+      uSonarRadius: { value: 0 },
+      uSonarStrength: { value: 0 },
+    };
 
     this.initMaterials();
+
+    this._unsubConfig = CITADEL_CONFIG.onChange((key, value) => {
+      if (key === 'puddleReflectivity') this.wetUniforms.uPuddleRefl.value = value;
+      if (key === 'rippleStrength') this.wetUniforms.uRippleStrength.value = value;
+      if (key === 'rainIntensity') this.wetUniforms.uRainIntensity.value = value;
+    });
   }
 
   getBoxGeometry(w, h, d) {
@@ -56,130 +90,270 @@ export class AssetManager {
     return texture;
   }
 
-  createWetPuddleRoughnessTexture(repeat = 14) {
-    // Procedural rain-slicked puddle roughness map: mirror-wet dark puddles (0.04) surrounded by damp tarmac (0.62)
-    const size = 512;
-    const c = document.createElement('canvas');
-    c.width = c.height = size;
-    const ctx = c.getContext('2d');
-
-    ctx.fillStyle = 'rgb(156, 156, 156)';
-    ctx.fillRect(0, 0, size, size);
-
-    for (let i = 0; i < 7200; i++) {
-      const x = (i * 73) % size;
-      const y = (i * 197 + Math.floor(i / 7) * 19) % size;
-      const v = 118 + ((i * 31) % 68);
-      ctx.fillStyle = `rgb(${v},${v},${v})`;
-      ctx.fillRect(x, y, 2, 2);
-    }
-
-    const puddles = [
-      [110, 120, 86, 56],
-      [340, 165, 104, 66],
-      [210, 355, 118, 72],
-      [420, 410, 80, 52],
-      [75, 430, 72, 46],
-      [295, 65, 68, 42],
-    ];
-    for (const [px, py, rx, ry] of puddles) {
-      const grad = ctx.createRadialGradient(px, py, 6, px, py, Math.max(rx, ry));
-      grad.addColorStop(0, 'rgb(6, 6, 6)');
-      grad.addColorStop(0.55, 'rgb(18, 18, 18)');
-      grad.addColorStop(0.84, 'rgb(104, 104, 104)');
-      grad.addColorStop(1, 'rgba(156, 156, 156, 0)');
-      ctx.save();
-      ctx.translate(px, py);
-      ctx.scale(1, ry / rx);
-      ctx.translate(-px, -py);
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.arc(px, py, rx, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-
-    const t = new THREE.CanvasTexture(c);
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.repeat.set(repeat, repeat);
-    t.anisotropy = Math.min(this.renderer.capabilities.getMaxAnisotropy(), 8);
-    return t;
+  // Emit an interactive footstep ripple on the wet asphalt beneath the operative's boots
+  emitFootstepRipple(x, z, strength = 1.0) {
+    if (CITADEL_CONFIG.reducedMotion) return;
+    const slot = this.wetUniforms.uStepRipples.value[this._stepIndex];
+    slot.set(x, z, this._currentTime, strength);
+    this._stepIndex = (this._stepIndex + 1) % 4;
   }
 
-  createRainPuddleMaterial(tintHex = '#10b981') {
-    const mat = new THREE.ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      uniforms: {
-        uTime: { value: 0 },
-        uTint: { value: new THREE.Color(tintHex) },
-      },
-      vertexShader: `
-        varying vec2 vUv;
-        void main() {
-          vUv = uv;
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-        }
-      `,
-      fragmentShader: `
-        uniform float uTime;
-        uniform vec3 uTint;
-        varying vec2 vUv;
+  // Launch a true 3D ground sonar wave (triggered by `nmap citadel` in Root Shell)
+  triggerSonarWave(origin) {
+    const u = this.wetUniforms;
+    if (origin) u.uSonarOrigin.value.copy(origin);
+    const dur = CITADEL_CONFIG.reducedMotion ? 0.8 : CITADEL_CONFIG.sonarWaveDuration;
 
-        float hash21(vec2 p) {
-          p = fract(p * vec2(123.34, 456.21));
-          p += dot(p, p + 45.32);
-          return fract(p.x * p.y);
-        }
+    gsap.killTweensOf(u.uSonarRadius);
+    gsap.killTweensOf(u.uSonarStrength);
+    u.uSonarRadius.value = 0.5;
+    u.uSonarStrength.value = 1.0;
 
-        float rainRipples(vec2 uv, float t) {
-          float acc = 0.0;
-          for (int i = 0; i < 3; i++) {
-            float fi = float(i);
-            vec2 gUv = uv * (4.5 + fi * 2.2) + vec2(fi * 1.7, -fi * 2.3);
-            vec2 id = floor(gUv);
-            vec2 f = fract(gUv) - 0.5;
-            float n = hash21(id + fi * 13.0);
-            float phase = fract(t * (0.55 + n * 0.45) + n);
-            vec2 offset = (vec2(hash21(id + 3.1), hash21(id + 7.7)) - 0.5) * 0.48;
-            float d = length(f - offset);
-            float ring = smoothstep(0.032, 0.0, abs(d - phase * 0.44)) * (1.0 - phase) * (1.0 - phase);
-            acc += ring;
-          }
-          return acc;
-        }
-
-        void main() {
-          vec2 p = vUv * 2.0 - 1.0;
-          float angle = atan(p.y, p.x);
-          float wobble = 0.82 + 0.12 * sin(angle * 3.0 + 0.8) + 0.06 * cos(angle * 5.0 - 1.2);
-          float r = length(p) / wobble;
-          float mask = smoothstep(1.0, 0.52, r);
-          if (mask < 0.01) discard;
-
-          float rip = rainRipples(vUv, uTime);
-          vec3 baseMirror = mix(vec3(0.03, 0.06, 0.09), uTint * 0.52, 0.36 + 0.28 * sin(vUv.x * 6.0 + uTime * 0.4));
-          vec3 col = baseMirror + mix(vec3(0.70, 0.88, 0.96), uTint, 0.45) * rip * 0.82;
-          float alpha = mask * (0.30 + rip * 0.42);
-          gl_FragColor = vec4(col, alpha);
-        }
-      `,
+    gsap.to(u.uSonarRadius, {
+      value: 92,
+      duration: dur,
+      ease: 'power2.out',
     });
-    this.puddleMaterials.push(mat);
-    return mat;
+    gsap.to(u.uSonarStrength, {
+      value: 0.0,
+      duration: dur,
+      ease: 'power2.in',
+    });
   }
 
-  createDataConduitMaterial(colorHex = '#00ff66', speed = 0.55) {
-    // Glowing fiber-optic backbone trench with bi-directional animated telemetry packets
+  // Patch a MeshPhysicalMaterial with world-space procedural wet puddles, Schlick Fresnel monument reflections,
+  // asynchronous multi-layer rain ripples, interactive boot splashes, and 3D nmap sonar ring.
+  attachWetPuddleShader(mat, options = {}) {
+    const puddleBias = options.puddleBias ?? 0.0;
+    const reflBoost = options.reflBoost ?? 1.0;
+    const cacheKey = `wet_puddle_${puddleBias}_${reflBoost}`;
+    mat.customProgramCacheKey = () => cacheKey;
+
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uWetTime = this.wetUniforms.uTime;
+      shader.uniforms.uPuddleRefl = this.wetUniforms.uPuddleRefl;
+      shader.uniforms.uRippleStrength = this.wetUniforms.uRippleStrength;
+      shader.uniforms.uRainIntensity = this.wetUniforms.uRainIntensity;
+      shader.uniforms.uStepRipples = this.wetUniforms.uStepRipples;
+      shader.uniforms.uSonarOrigin = this.wetUniforms.uSonarOrigin;
+      shader.uniforms.uSonarRadius = this.wetUniforms.uSonarRadius;
+      shader.uniforms.uSonarStrength = this.wetUniforms.uSonarStrength;
+      shader.uniforms.uPuddleBias = { value: puddleBias };
+      shader.uniforms.uReflBoost = { value: reflBoost };
+
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+          varying vec3 vWetWorldPos;`
+        )
+        .replace(
+          '#include <worldpos_vertex>',
+          `#include <worldpos_vertex>
+          vWetWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`
+        );
+
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+          varying vec3 vWetWorldPos;
+          uniform float uWetTime;
+          uniform float uPuddleRefl;
+          uniform float uRippleStrength;
+          uniform float uRainIntensity;
+          uniform vec4 uStepRipples[4];
+          uniform vec3 uSonarOrigin;
+          uniform float uSonarRadius;
+          uniform float uSonarStrength;
+          uniform float uPuddleBias;
+          uniform float uReflBoost;
+
+          float wetHash21(vec2 p) {
+            p = fract(p * vec2(234.34, 435.345));
+            p += dot(p, p + 34.23);
+            return fract(p.x * p.y);
+          }
+
+          float wetNoise(vec2 p) {
+            vec2 i = floor(p);
+            vec2 f = fract(p);
+            vec2 u = f * f * (3.0 - 2.0 * f);
+            return mix(
+              mix(wetHash21(i), wetHash21(i + vec2(1.0, 0.0)), u.x),
+              mix(wetHash21(i + vec2(0.0, 1.0)), wetHash21(i + vec2(1.0, 1.0)), u.x),
+              u.y
+            );
+          }
+
+          float wetFbm(vec2 p) {
+            float v = 0.0;
+            float a = 0.5;
+            mat2 rot = mat2(0.80, -0.60, 0.60, 0.80);
+            for (int i = 0; i < 4; i++) {
+              v += a * wetNoise(p);
+              p = rot * p * 2.07 + vec2(11.3, 7.1);
+              a *= 0.5;
+            }
+            return v;
+          }
+
+          // Multi-layer asynchronous hash-grid dynamic raindrop ripples (zero repeating tile look)
+          vec3 sampleRainRipples(vec2 wp, float t) {
+            vec2 grad = vec2(0.0);
+            float glint = 0.0;
+            // 3 rotated, incommensurate layers with independent phases
+            for (int i = 0; i < 3; i++) {
+              float fi = float(i);
+              float scale = 0.62 + fi * 0.43;
+              float ang = fi * 1.08 + 0.35;
+              mat2 r = mat2(cos(ang), -sin(ang), sin(ang), cos(ang));
+              vec2 uv = r * wp * scale + vec2(fi * 17.3, -fi * 29.1);
+              vec2 id = floor(uv);
+              vec2 f = fract(uv) - 0.5;
+
+              float rnd = wetHash21(id + fi * 31.7);
+              float rate = 0.95 + rnd * 0.85;
+              float life = fract(t * rate + rnd * 6.2831);
+              // Per-cycle random cell jitter so drops never strike the same point twice
+              float cycle = floor(t * rate + rnd * 6.2831);
+              vec2 jitter = (vec2(wetHash21(id + cycle * 3.1), wetHash21(id + cycle * 7.7)) - 0.5) * 0.58;
+              vec2 delta = f - jitter;
+              float d = length(delta);
+
+              float radius = life * 0.46;
+              float env = (1.0 - life) * (1.0 - life) * smoothstep(0.0, 0.08, life);
+              float wave = sin((d - radius) * 42.0) * exp(-abs(d - radius) * 18.0) * env;
+              float ringPeak = exp(-pow((d - radius) * 28.0, 2.0)) * env;
+              vec2 dir = delta / max(d, 0.001);
+              grad += dir * wave * 0.22;
+              glint += ringPeak;
+            }
+            return vec3(grad, glint);
+          }
+
+          // Interactive player boot footstep ripple waves
+          vec3 sampleFootstepRipples(vec2 wp, float t) {
+            vec2 grad = vec2(0.0);
+            float glint = 0.0;
+            for (int i = 0; i < 4; i++) {
+              vec4 sr = uStepRipples[i];
+              float age = t - sr.z;
+              if (age > 0.0 && age < 1.35 && sr.w > 0.01) {
+                vec2 delta = wp - sr.xy;
+                float d = length(delta);
+                float radius = age * 2.1;
+                float env = (1.0 - age / 1.35) * sr.w;
+                float ring = exp(-pow((d - radius) * 6.5, 2.0)) * env;
+                float wave = sin((d - radius) * 16.0) * ring;
+                vec2 dir = delta / max(d, 0.001);
+                grad += dir * wave * 0.35;
+                glint += ring * 0.95;
+              }
+            }
+            return vec3(grad, glint);
+          }
+
+          vec3 puddleBeaconRefl(vec2 wp, vec3 reflDir, vec2 bPos, float bHeight, vec3 bCol, float radius) {
+            vec2 toB = bPos - wp;
+            float dist = length(toB);
+            float atten = 1.0 / (1.0 + (dist * dist) / (radius * radius));
+            vec3 lightDir = normalize(vec3(toB.x, bHeight, toB.y));
+            float align = pow(max(dot(reflDir, lightDir), 0.0), 10.0);
+            float broad = pow(max(dot(reflDir, lightDir), 0.0), 3.0) * 0.28;
+            return bCol * atten * (align * 1.45 + broad);
+          }`
+        )
+        .replace(
+          '#include <roughnessmap_fragment>',
+          `#include <roughnessmap_fragment>
+          // World-space multi-octave puddle mask (porous damp asphalt ~0.72 vs mirror-black puddles ~0.04)
+          float pNoiseLarge = wetFbm(vWetWorldPos.xz * 0.085 + vec2(3.7, -5.2));
+          float pNoiseDetail = wetFbm(vWetWorldPos.xz * 0.34 - vec2(1.9, 8.4));
+          float pField = pNoiseLarge * 0.72 + pNoiseDetail * 0.28 + uPuddleBias;
+          float puddleMask = smoothstep(0.47, 0.61, pField);
+
+          // Darken wet tarmac albedo realistically inside mirror puddles
+          diffuseColor.rgb *= mix(0.76, 0.24, puddleMask);
+          roughnessFactor = mix(0.72, 0.042, puddleMask);`
+        )
+        .replace(
+          '#include <normal_fragment_maps>',
+          `#include <normal_fragment_maps>
+          // Flatten asphalt grain inside puddles and inject animated rain & footstep ripple normals
+          vec3 rainRip = sampleRainRipples(vWetWorldPos.xz, uWetTime) * uRippleStrength * clamp(uRainIntensity, 0.0, 1.5);
+          vec3 stepRip = sampleFootstepRipples(vWetWorldPos.xz, uWetTime);
+          vec2 totalRippleGrad = rainRip.xy * puddleMask + stepRip.xy * (0.45 + 0.55 * puddleMask);
+          normal = normalize(mix(normal, nonPerturbedNormal, puddleMask * 0.88));
+          normal = normalize(normal + vec3(totalRippleGrad.x * 0.32, totalRippleGrad.y * 0.32, 0.0));`
+        )
+        .replace(
+          '#include <opaque_fragment>',
+          `// Schlick-Fresnel wet puddle reflections of real monuments & avenue lamps + 3D nmap sonar
+          vec3 worldViewDir = normalize(cameraPosition - vWetWorldPos);
+          vec3 worldWetN = normalize(vec3(totalRippleGrad.x * 0.42, 1.0, totalRippleGrad.y * 0.42));
+          float wetNdotV = clamp(dot(worldWetN, worldViewDir), 0.0, 1.0);
+          float schlickF = 0.04 + 0.96 * pow(1.0 - wetNdotV, 5.0);
+          vec3 worldRefl = reflect(-worldViewDir, worldWetN);
+
+          vec3 reflLight = vec3(0.0);
+          // Real flagship monument & HQ reflections on wet tarmac
+          reflLight += puddleBeaconRefl(vWetWorldPos.xz, worldRefl, vec2(0.0, 0.0), 11.0, vec3(0.0, 1.0, 0.42), 20.0);
+          reflLight += puddleBeaconRefl(vWetWorldPos.xz, worldRefl, vec2(-14.0, -26.0), 8.5, vec3(0.68, 0.32, 1.0), 18.0);
+          reflLight += puddleBeaconRefl(vWetWorldPos.xz, worldRefl, vec2(25.0, -26.0), 8.2, vec3(0.0, 1.0, 0.44), 17.0);
+          reflLight += puddleBeaconRefl(vWetWorldPos.xz, worldRefl, vec2(35.0, -13.0), 7.8, vec3(0.06, 0.96, 0.66), 16.0);
+          reflLight += puddleBeaconRefl(vWetWorldPos.xz, worldRefl, vec2(-28.0, -21.0), 7.8, vec3(0.14, 0.84, 0.68), 16.0);
+          reflLight += puddleBeaconRefl(vWetWorldPos.xz, worldRefl, vec2(28.0, 22.0), 8.2, vec3(0.22, 0.74, 0.98), 17.0);
+          reflLight += puddleBeaconRefl(vWetWorldPos.xz, worldRefl, vec2(-26.0, 22.0), 8.2, vec3(0.96, 0.62, 0.06), 17.0);
+          reflLight += puddleBeaconRefl(vWetWorldPos.xz, worldRefl, vec2(14.0, 14.0), 7.2, vec3(0.0, 0.92, 0.46), 14.0);
+
+          // Warm sodium street-lamp puddles along cardinal grand avenues (|x|~5.1 or |z|~5.1)
+          float lampBandX = exp(-pow(abs(vWetWorldPos.x) - 5.1, 2.0) * 0.075);
+          float lampBandZ = exp(-pow(abs(vWetWorldPos.z) - 5.1, 2.0) * 0.075);
+          float lampPeriodic = 0.45 + 0.55 * pow(max(cos((vWetWorldPos.x + vWetWorldPos.z) * 0.33), 0.0), 2.0);
+          float avenueMask = clamp((lampBandX + lampBandZ) * smoothstep(11.0, 18.0, length(vWetWorldPos.xz)), 0.0, 1.0);
+          reflLight += vec3(1.0, 0.58, 0.18) * avenueMask * lampPeriodic * 0.52;
+
+          // Sky cold moonlight sheen in puddles
+          vec3 skyRefl = mix(vec3(0.02, 0.045, 0.075), vec3(0.08, 0.14, 0.20), clamp(worldRefl.y, 0.0, 1.0));
+          float puddleSpec = puddleMask * uPuddleRefl * uReflBoost * (0.28 + schlickF * 1.15);
+          outgoingLight += (reflLight * 0.82 + skyRefl * 0.55) * puddleSpec;
+
+          // Crisp raindrop & boot footstep specular shimmer
+          float ripGlint = (rainRip.z * puddleMask * 0.28 + stepRip.z * 0.75) * (0.35 + schlickF * 0.9);
+          outgoingLight += (vec3(0.45, 0.78, 0.88) + reflLight * 0.65) * ripGlint * uPuddleRefl;
+
+          // 3D circular sonar pulse across wet ground when running 'nmap citadel'
+          if (uSonarStrength > 0.002) {
+            float sDist = distance(vWetWorldPos.xz, uSonarOrigin.xz);
+            float sEdge = exp(-pow((sDist - uSonarRadius) * 0.62, 2.0));
+            float sTrail = smoothstep(uSonarRadius - 14.0, uSonarRadius, sDist) * (1.0 - smoothstep(uSonarRadius, uSonarRadius + 1.2, sDist));
+            vec2 gridCell = abs(fract(vWetWorldPos.xz * 0.5 - 0.5) - 0.5) / 0.04;
+            float sGrid = 1.0 - min(min(gridCell.x, gridCell.y), 1.0);
+            vec3 sonarCol = mix(vec3(0.0, 0.96, 0.83), vec3(0.0, 1.0, 0.42), sEdge);
+            outgoingLight += sonarCol * (sEdge * 2.1 + sTrail * (0.22 + sGrid * 0.45)) * uSonarStrength;
+          }
+
+          #include <opaque_fragment>`
+        );
+    };
+  }
+
+  createDataConduitMaterial(projectId, colorHex = '#00ff66', speed = 0.55) {
+    // Directional glowing fiber-optic backbone trench from SEC-00 toward each flagship.
+    // Boosts luminosity permanently when visited and surges during awakening / lean verify!
     const mat = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
+      toneMapped: false,
       uniforms: {
         uTime: { value: 0 },
         uColor: { value: new THREE.Color(colorHex) },
         uSpeed: { value: speed },
+        uBoost: { value: 0.0 },
+        uVisited: { value: 0.0 },
       },
       vertexShader: `
         varying vec2 vUv;
@@ -192,51 +366,246 @@ export class AssetManager {
         uniform float uTime;
         uniform vec3 uColor;
         uniform float uSpeed;
+        uniform float uBoost;
+        uniform float uVisited;
         varying vec2 vUv;
 
         void main() {
-          // Cross-section core glow (bright centerline, soft edge falloff)
           float edge = 1.0 - abs(vUv.x * 2.0 - 1.0);
-          float core = pow(clamp(edge, 0.0, 1.0), 1.8);
+          float core = pow(clamp(edge, 0.0, 1.0), 1.9);
 
-          // Traveling data packets in both directions along conduit length
-          float p1 = fract(vUv.y * 2.5 - uTime * uSpeed);
-          float pulse1 = exp(-pow((p1 - 0.5) * 14.0, 2.0));
+          // Directional outward data packets flowing from SEC-00 core (y=0) to monument (y=1)
+          float spd = uSpeed * (1.0 + uVisited * 0.35 + uBoost * 1.15);
+          float p1 = fract(vUv.y * 2.4 - uTime * spd);
+          float pulse1 = exp(-pow((p1 - 0.5) * 15.0, 2.0));
 
-          float p2 = fract(vUv.y * 1.5 + uTime * uSpeed * 0.72 + 0.35);
-          float pulse2 = exp(-pow((p2 - 0.5) * 16.0, 2.0)) * 0.65;
+          float p2 = fract(vUv.y * 1.6 - uTime * spd * 0.68 + 0.45);
+          float pulse2 = exp(-pow((p2 - 0.5) * 18.0, 2.0)) * 0.72;
 
-          float baseLine = 0.22;
-          float energy = baseLine + (pulse1 + pulse2) * 1.45;
-          vec3 col = uColor * energy + vec3(0.85, 1.0, 0.95) * (pulse1 * 0.55);
+          // Subtle return acknowledgement packet when flagship has been inspected
+          float pRet = fract(vUv.y * 1.8 + uTime * spd * 0.55);
+          float ack = exp(-pow((pRet - 0.5) * 18.0, 2.0)) * (0.28 + uVisited * 0.85);
+
+          float baseLine = 0.24 + uVisited * 0.38 + uBoost * 0.65;
+          float energy = baseLine + (pulse1 + pulse2 + ack) * (1.25 + uVisited * 0.45 + uBoost * 1.1);
+          vec3 col = uColor * energy + vec3(0.85, 1.0, 0.96) * (pulse1 * (0.45 + uBoost * 0.55));
           float endFade = smoothstep(0.0, 0.06, vUv.y) * smoothstep(1.0, 0.94, vUv.y);
-          gl_FragColor = vec4(col, core * endFade * (0.42 + (pulse1 + pulse2) * 0.52));
+          float alpha = core * endFade * clamp(0.42 + (pulse1 + pulse2 + ack) * 0.55 + uVisited * 0.22 + uBoost * 0.35, 0.0, 1.0);
+          gl_FragColor = vec4(col, alpha);
         }
       `,
     });
-    this.conduitMaterials.push(mat);
+    this.conduitMaterials.set(projectId, mat);
     return mat;
   }
 
+  setConduitVisited(projectId) {
+    const mat = this.conduitMaterials.get(projectId);
+    if (!mat) return;
+    gsap.to(mat.uniforms.uVisited, { value: 1.0, duration: 0.9, ease: 'power2.out' });
+  }
+
+  pulseConduit(projectId, peak = 1.6, duration = 1.4, overrideColor = null) {
+    const mat = this.conduitMaterials.get(projectId);
+    if (!mat) return;
+    gsap.killTweensOf(mat.uniforms.uBoost);
+    mat.uniforms.uBoost.value = peak;
+    gsap.to(mat.uniforms.uBoost, { value: 0.0, duration, ease: 'power2.out' });
+
+    if (overrideColor) {
+      const orig = mat.uniforms.uColor.value.clone();
+      const target = new THREE.Color(overrideColor);
+      mat.uniforms.uColor.value.copy(target);
+      gsap.to(mat.uniforms.uColor.value, {
+        r: orig.r,
+        g: orig.g,
+        b: orig.b,
+        duration,
+        ease: 'power2.inOut',
+      });
+    }
+  }
+
+  createAnimatedWindowMaterial(seed = 0) {
+    // Procedural animated skyscraper window shader (warm offices + cold server rooms + slow occupancy flicker)
+    const mat = new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+        uSeed: { value: seed },
+      },
+      vertexShader: `
+        varying vec3 vWorldPos;
+        varying vec3 vNormal;
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorldPos = wp.xyz;
+          vNormal = normalize(mat3(modelMatrix) * normal);
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform float uSeed;
+        varying vec3 vWorldPos;
+        varying vec3 vNormal;
+
+        float hash21(vec2 p) {
+          p = fract(p * vec2(127.1, 311.7));
+          p += dot(p, p + 41.3);
+          return fract(p.x * p.y);
+        }
+
+        void main() {
+          // Project window mullions along facade tangent axis + floor height
+          float horiz = abs(vNormal.x) > 0.5 ? vWorldPos.z : vWorldPos.x;
+          vec2 cell = vec2(floor(horiz * 1.35), floor(vWorldPos.y * 0.72));
+          vec2 f = fract(vec2(horiz * 1.35, vWorldPos.y * 0.72));
+
+          // Crisp architectural mullion bars
+          float frame = step(0.10, f.x) * step(f.x, 0.90) * step(0.14, f.y) * step(f.y, 0.86);
+
+          float rnd = hash21(cell + uSeed * 19.3);
+          // Slow live occupancy switching
+          float shiftTime = floor(uTime * 0.16 + rnd * 14.0);
+          float liveToggle = hash21(cell + shiftTime * 3.7);
+          float lit = smoothstep(0.46, 0.52, rnd * 0.75 + liveToggle * 0.35);
+
+          // Cyber-noir palette: deep teal glass off, warm amber office or cyan/emerald server rack on
+          vec3 offGlass = vec3(0.014, 0.028, 0.042);
+          vec3 warmOffice = vec3(1.15, 0.72, 0.30);
+          vec3 coolServer = vec3(0.18, 0.92, 0.88);
+          vec3 emeraldLab = vec3(0.12, 1.05, 0.52);
+
+          vec3 winCol = rnd > 0.78 ? coolServer : rnd > 0.68 ? emeraldLab : warmOffice;
+          float subtlePulse = 0.88 + 0.12 * sin(uTime * 1.8 + rnd * 24.0);
+          vec3 col = mix(offGlass, winCol * subtlePulse * (0.7 + rnd * 0.55), lit * frame);
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `,
+    });
+    this.windowShaders.push(mat);
+    return mat;
+  }
+
+  // Upgrade cyber_tree.glb into a dark wet metallic bio-structure with fiber-optic lattice canopy
+  // (Eliminates the plastic glowing icosphere look!)
+  restyleCyberTree(treeScene) {
+    const canopyMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      uniforms: {
+        uTime: { value: 0 },
+        uColorA: { value: new THREE.Color('#00f5a0') },
+        uColorB: { value: new THREE.Color('#00d4ff') },
+      },
+      vertexShader: `
+        uniform float uTime;
+        varying vec3 vNormal;
+        varying vec3 vViewDir;
+        varying vec3 vLocalPos;
+        void main() {
+          vLocalPos = position;
+          vec3 pos = position;
+          // Subtle nocturnal wind sway on fiber-optic foliage filaments
+          float sway = sin(uTime * 1.45 + pos.y * 2.2 + pos.x * 1.7) * 0.045;
+          pos.x += sway;
+          pos.z += cos(uTime * 1.15 + pos.z * 2.0) * 0.035;
+          vec4 mv = modelViewMatrix * vec4(pos, 1.0);
+          vNormal = normalize(normalMatrix * normal);
+          vViewDir = normalize(-mv.xyz);
+          gl_Position = projectionMatrix * mv;
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform vec3 uColorA;
+        uniform vec3 uColorB;
+        varying vec3 vNormal;
+        varying vec3 vViewDir;
+        varying vec3 vLocalPos;
+
+        void main() {
+          float fresnel = pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewDir))), 2.2);
+          float vein = abs(sin((vLocalPos.x * 12.0 + vLocalPos.y * 16.0) - uTime * 1.6));
+          float fiber = smoothstep(0.76, 0.98, vein);
+          float scan = 0.65 + 0.35 * sin(vLocalPos.y * 22.0 - uTime * 2.4);
+          vec3 col = mix(uColorA, uColorB, fresnel) * (0.45 + fresnel * 1.35 + fiber * 0.85) * scan;
+          float alpha = clamp(0.14 + fresnel * 0.56 + fiber * 0.28, 0.0, 0.78);
+          gl_FragColor = vec4(col, alpha);
+        }
+      `,
+    });
+    this.treeCanopyMaterials.push(canopyMat);
+
+    const darkGlassCoreMat = new THREE.MeshPhysicalMaterial({
+      color: '#061418',
+      roughness: 0.16,
+      metalness: 0.45,
+      clearcoat: this.preset.clearcoat ? 0.9 : 0.0,
+      clearcoatRoughness: 0.12,
+      transparent: true,
+      opacity: 0.68,
+    });
+
+    const wetMetalTrunkMat = new THREE.MeshPhysicalMaterial({
+      color: '#0d141a',
+      roughness: 0.28,
+      metalness: 0.86,
+      clearcoat: this.preset.clearcoat ? 0.75 : 0.0,
+      clearcoatRoughness: 0.14,
+    });
+
+    const wireMat = new THREE.LineBasicMaterial({
+      color: '#00f5b8',
+      transparent: true,
+      opacity: 0.48,
+    });
+
+    const canopyNodes = [];
+    treeScene.traverse((node) => {
+      if (!node.isMesh) return;
+      if (node.name && node.name.startsWith('Canopy')) {
+        canopyNodes.push(node);
+      } else if (node.name && (node.name.includes('Trunk') || node.name.includes('Branch'))) {
+        node.material = wetMetalTrunkMat;
+      } else if (node.name === 'PlanterBase' || node.name === 'Soil') {
+        node.material = this.materials.darkSteel;
+      }
+    });
+
+    // Replace plastic icosphere canopies with dark backlit glass core + fiber-optic lattice shell + wireframe veins
+    for (const cNode of canopyNodes) {
+      cNode.material = darkGlassCoreMat;
+      cNode.castShadow = false;
+
+      const holoShell = new THREE.Mesh(cNode.geometry, canopyMat);
+      holoShell.scale.setScalar(1.06);
+      cNode.add(holoShell);
+
+      const edges = new THREE.LineSegments(new THREE.EdgesGeometry(cNode.geometry, 12), wireMat);
+      edges.scale.setScalar(1.08);
+      cNode.add(edges);
+    }
+  }
+
   createSkyHoloMaterial(header, bigTitle, lines, accentHex = '#00ff66') {
-    // Giant translucent futuristic holographic billboard with GLSL scanlines & subtle cyber flicker
     const c = document.createElement('canvas');
     c.width = 1024;
     c.height = 512;
     const ctx = c.getContext('2d');
 
-    ctx.fillStyle = 'rgba(4, 10, 14, 0.72)';
+    ctx.fillStyle = 'rgba(3, 8, 13, 0.76)';
     ctx.fillRect(14, 14, 996, 484);
 
-    // Outer frame & tactical corner brackets
     ctx.strokeStyle = accentHex;
     ctx.lineWidth = 4;
     ctx.strokeRect(14, 14, 996, 484);
     ctx.fillStyle = accentHex;
     ctx.fillRect(14, 14, 996, 10);
 
-    // Header bar
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.06)';
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.05)';
     ctx.fillRect(18, 24, 988, 56);
     ctx.font = '700 26px "JetBrains Mono", monospace';
     ctx.fillStyle = accentHex;
@@ -245,16 +614,14 @@ export class AssetManager {
     ctx.fillText(`// ${header}`, 42, 52);
 
     ctx.textAlign = 'right';
-    ctx.fillStyle = 'rgba(220, 242, 232, 0.75)';
+    ctx.fillStyle = 'rgba(220, 242, 232, 0.78)';
     ctx.fillText('LIVE_TELEMETRY :: VERIFIED', 980, 52);
 
-    // Big title
     ctx.textAlign = 'left';
     ctx.font = '700 72px "Space Grotesk", sans-serif';
     ctx.fillStyle = '#f2fbf7';
     ctx.fillText(bigTitle, 42, 152);
 
-    // Divider
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -262,7 +629,6 @@ export class AssetManager {
     ctx.lineTo(980, 204);
     ctx.stroke();
 
-    // Telemetry lines
     ctx.font = '500 28px "JetBrains Mono", monospace';
     lines.forEach((line, i) => {
       ctx.fillStyle = i % 2 === 0 ? accentHex : '#d4ebe2';
@@ -311,14 +677,88 @@ export class AssetManager {
     return mat;
   }
 
+  createVerticalDistrictSignMaterial(sectorCode, sectorLabel, accentHex) {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 768;
+    const ctx = c.getContext('2d');
+
+    ctx.fillStyle = 'rgba(4, 9, 14, 0.72)';
+    ctx.fillRect(16, 16, 224, 736);
+    ctx.strokeStyle = accentHex;
+    ctx.lineWidth = 4;
+    ctx.strokeRect(16, 16, 224, 736);
+    ctx.fillStyle = accentHex;
+    ctx.fillRect(16, 16, 224, 14);
+    ctx.fillRect(16, 738, 224, 14);
+
+    ctx.font = '700 44px "JetBrains Mono", monospace';
+    ctx.fillStyle = accentHex;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(sectorCode, 128, 86);
+
+    ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(36, 134);
+    ctx.lineTo(220, 134);
+    ctx.stroke();
+
+    ctx.save();
+    ctx.translate(128, 442);
+    ctx.rotate(-Math.PI / 2);
+    ctx.font = '700 48px "Space Grotesk", sans-serif';
+    ctx.fillStyle = '#eff8f4';
+    ctx.fillText(sectorLabel, 0, 0);
+    ctx.restore();
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = Math.min(this.renderer.capabilities.getMaxAnisotropy(), 8);
+
+    const mat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      uniforms: {
+        uMap: { value: tex },
+        uTime: { value: 0 },
+        uAccent: { value: new THREE.Color(accentHex) },
+      },
+      vertexShader: `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform sampler2D uMap;
+        uniform float uTime;
+        uniform vec3 uAccent;
+        varying vec2 vUv;
+        void main() {
+          vec4 texel = texture2D(uMap, vUv);
+          float scan = 0.88 + 0.12 * sin(vUv.y * 180.0 + uTime * 5.0);
+          float pulse = 0.92 + 0.08 * sin(uTime * 3.1 + vUv.y * 6.0);
+          gl_FragColor = vec4(texel.rgb * scan * pulse, texel.a * 0.68);
+        }
+      `,
+    });
+    this.holoMaterials.push(mat);
+    return mat;
+  }
+
   createMistTexture() {
     const size = 256;
     const c = document.createElement('canvas');
     c.width = c.height = size;
     const ctx = c.getContext('2d');
     const grad = ctx.createRadialGradient(size / 2, size / 2, 10, size / 2, size / 2, size / 2);
-    grad.addColorStop(0, 'rgba(145, 185, 195, 0.28)');
-    grad.addColorStop(0.45, 'rgba(110, 155, 165, 0.12)');
+    grad.addColorStop(0, 'rgba(95, 145, 160, 0.24)');
+    grad.addColorStop(0.45, 'rgba(58, 100, 118, 0.10)');
     grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, size, size);
@@ -341,7 +781,7 @@ export class AssetManager {
       for (let x = 0; x < tiles; x++) {
         const shade = ((x * 41 + y * 83) % 9) - 4;
         ctx.fillStyle =
-          shade > 0 ? `rgba(255,255,255,${shade * 0.009})` : `rgba(0,0,0,${-shade * 0.018})`;
+          shade > 0 ? `rgba(255,255,255,${shade * 0.008})` : `rgba(0,0,0,${-shade * 0.018})`;
         ctx.fillRect(x * step, y * step, step, step);
       }
     }
@@ -349,7 +789,7 @@ export class AssetManager {
     for (let i = 0; i < 4800; i++) {
       const x = (i * 89) % size;
       const y = (i * 151) % size;
-      ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.028)' : 'rgba(0,0,0,0.055)';
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.022)' : 'rgba(0,0,0,0.055)';
       ctx.fillRect(x, y, 2, 2);
     }
 
@@ -377,7 +817,6 @@ export class AssetManager {
   }
 
   createHoloSignTexture(title, subtitle, accentHex, indexText = '', signalText = '') {
-    // High-DPI tactical OSINT target bracket plaque with signal traction badge
     const c = document.createElement('canvas');
     c.width = 1024;
     c.height = 300;
@@ -385,10 +824,10 @@ export class AssetManager {
 
     ctx.clearRect(0, 0, 1024, 300);
 
-    ctx.fillStyle = 'rgba(5, 9, 12, 0.94)';
+    ctx.fillStyle = 'rgba(4, 8, 12, 0.92)';
     ctx.fillRect(20, 20, 984, 260);
 
-    ctx.fillStyle = 'rgba(0, 255, 102, 0.032)';
+    ctx.fillStyle = 'rgba(0, 255, 102, 0.028)';
     for (let y = 24; y < 276; y += 6) {
       ctx.fillRect(20, y, 984, 2);
     }
@@ -396,7 +835,7 @@ export class AssetManager {
     ctx.fillStyle = accentHex;
     ctx.fillRect(20, 20, 984, 3);
 
-    ctx.strokeStyle = 'rgba(180, 212, 198, 0.24)';
+    ctx.strokeStyle = 'rgba(180, 212, 198, 0.22)';
     ctx.lineWidth = 2;
     ctx.strokeRect(20, 20, 984, 260);
 
@@ -482,7 +921,7 @@ export class AssetManager {
     c.height = 192;
     const ctx = c.getContext('2d');
 
-    ctx.fillStyle = 'rgba(5, 8, 10, 0.96)';
+    ctx.fillStyle = 'rgba(4, 8, 12, 0.96)';
     ctx.fillRect(8, 8, 1008, 176);
 
     ctx.strokeStyle = accentHex;
@@ -541,10 +980,10 @@ export class AssetManager {
 
   redrawTerminalScreen(s) {
     const { ctx, canvas, headerText, accentHex, logLines, offset } = s;
-    ctx.fillStyle = '#040806';
+    ctx.fillStyle = '#030709';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-    ctx.fillStyle = 'rgba(0, 255, 102, 0.04)';
+    ctx.fillStyle = 'rgba(0, 255, 102, 0.036)';
     for (let y = 0; y < canvas.height; y += 4) {
       ctx.fillRect(0, y, canvas.width, 1);
     }
@@ -584,6 +1023,9 @@ export class AssetManager {
   }
 
   updateTerminals(delta, time = 0) {
+    this._currentTime = time;
+    this.wetUniforms.uTime.value = time;
+
     for (const s of this.terminalScreens) {
       s.accum += delta;
       if (s.accum >= 0.9) {
@@ -592,154 +1034,243 @@ export class AssetManager {
         this.redrawTerminalScreen(s);
       }
     }
-    for (const pm of this.puddleMaterials) {
-      pm.uniforms.uTime.value = time;
-    }
-    for (const cm of this.conduitMaterials) {
+    for (const cm of this.conduitMaterials.values()) {
       cm.uniforms.uTime.value = time;
     }
     for (const hm of this.holoMaterials) {
       hm.uniforms.uTime.value = time;
     }
+    for (const ws of this.windowShaders) {
+      ws.uniforms.uTime.value = time;
+    }
+    for (const tm of this.treeCanopyMaterials) {
+      tm.uniforms.uTime.value = time;
+    }
   }
 
   initMaterials() {
-    const wetRoughness = this.createWetPuddleRoughnessTexture(18);
-    const roadWetRoughness = this.createWetPuddleRoughnessTexture(14);
-    const concreteGround = this.createBrutalistConcreteTexture('#0b1014', '#182128', 6, 24);
-    const concretePlaza = this.createBrutalistConcreteTexture('#10171d', '#22303a', 6, 8);
+    const concreteGround = this.createBrutalistConcreteTexture('#090e13', '#141e26', 6, 28);
+    const concretePlaza = this.createBrutalistConcreteTexture('#0d151c', '#1a2834', 6, 8);
+    const asphaltColorTex = this.surfaceTexture(asphaltColor, 16, 16, true);
+    const asphaltNormalTex = this.surfaceTexture(asphaltNormal, 16, 16);
+
+    const groundMat = new THREE.MeshPhysicalMaterial({
+      color: '#25313c',
+      map: concreteGround,
+      roughness: 0.74,
+      metalness: 0.28,
+      clearcoat: this.preset.clearcoat ? 0.55 : 0.0,
+      clearcoatRoughness: 0.14,
+    });
+    this.attachWetPuddleShader(groundMat, { puddleBias: -0.02, reflBoost: 0.85 });
+
+    const plazaMat = new THREE.MeshPhysicalMaterial({
+      color: '#273642',
+      map: concretePlaza,
+      roughness: 0.62,
+      metalness: 0.36,
+      clearcoat: this.preset.clearcoat ? 0.82 : 0.0,
+      clearcoatRoughness: 0.1,
+    });
+    this.attachWetPuddleShader(plazaMat, { puddleBias: 0.06, reflBoost: 1.15 });
+
+    const asphaltMat = new THREE.MeshPhysicalMaterial({
+      color: '#1b232b',
+      map: asphaltColorTex,
+      normalMap: asphaltNormalTex,
+      normalScale: new THREE.Vector2(0.68, 0.68),
+      roughness: 0.72,
+      metalness: 0.32,
+      clearcoat: this.preset.clearcoat ? 0.85 : 0.0,
+      clearcoatRoughness: 0.1,
+    });
+    this.attachWetPuddleShader(asphaltMat, { puddleBias: 0.04, reflBoost: 1.05 });
 
     this.materials = {
-      ground: new THREE.MeshStandardMaterial({
-        color: '#8295a2',
-        map: concreteGround,
-        roughnessMap: wetRoughness,
-        roughness: 0.84,
-        metalness: 0.3,
-      }),
-      plaza: new THREE.MeshPhysicalMaterial({
-        color: '#93a8b8',
-        map: concretePlaza,
-        roughnessMap: roadWetRoughness,
-        roughness: 0.62,
-        metalness: 0.42,
-        clearcoat: this.highQuality ? 0.68 : 0.0,
-        clearcoatRoughness: 0.14,
-      }),
+      ground: groundMat,
+      plaza: plazaMat,
+      asphalt: asphaltMat,
       sidewalk: new THREE.MeshStandardMaterial({
-        color: '#151d23',
-        roughnessMap: wetRoughness,
-        roughness: 0.78,
-        metalness: 0.25,
+        color: '#10181f',
+        roughness: 0.68,
+        metalness: 0.24,
       }),
       curb: new THREE.MeshStandardMaterial({
-        color: '#344048',
-        roughness: 0.56,
-        metalness: 0.4,
-      }),
-      asphalt: new THREE.MeshPhysicalMaterial({
-        color: '#1b2228',
-        roughness: 0.76,
+        color: '#222e37',
+        roughness: 0.54,
         metalness: 0.36,
-        clearcoat: this.highQuality ? 0.78 : 0.0,
-        clearcoatRoughness: 0.12,
-        map: this.surfaceTexture(asphaltColor, 14, 14, true),
-        normalMap: this.highQuality ? this.surfaceTexture(asphaltNormal, 14, 14) : null,
-        roughnessMap: roadWetRoughness,
-        normalScale: new THREE.Vector2(0.58, 0.58),
       }),
       lanePaint: new THREE.MeshStandardMaterial({
-        color: '#d4ab4e',
-        emissive: '#453008',
-        emissiveIntensity: 0.35,
+        color: '#c89b3c',
+        emissive: '#382506',
+        emissiveIntensity: 0.25,
         roughness: 0.48,
       }),
+      // True HDR Emissive materials (emissiveIntensity >= 2.0 -> selective bloom past threshold 1.18!)
       neonGreen: new THREE.MeshStandardMaterial({
         color: '#00ff66',
         emissive: '#00ff66',
-        emissiveIntensity: 2.3,
-        roughness: 0.18,
+        emissiveIntensity: 2.6,
+        roughness: 0.16,
+        toneMapped: false,
       }),
       neonViolet: new THREE.MeshStandardMaterial({
         color: '#a855f7',
         emissive: '#a855f7',
-        emissiveIntensity: 2.5,
-        roughness: 0.16,
+        emissiveIntensity: 2.8,
+        roughness: 0.14,
+        toneMapped: false,
       }),
       neonAmber: new THREE.MeshStandardMaterial({
         color: '#ff9e2c',
         emissive: '#ff9e2c',
-        emissiveIntensity: 2.1,
-        roughness: 0.2,
+        emissiveIntensity: 2.4,
+        roughness: 0.18,
+        toneMapped: false,
       }),
       neonCyan: new THREE.MeshStandardMaterial({
         color: '#00f5d4',
         emissive: '#00f5d4',
-        emissiveIntensity: 2.1,
-        roughness: 0.18,
+        emissiveIntensity: 2.5,
+        roughness: 0.16,
+        toneMapped: false,
       }),
       darkSteel: new THREE.MeshPhysicalMaterial({
-        color: '#10161c',
-        roughness: 0.28,
+        color: '#0d1319',
+        roughness: 0.26,
         metalness: 0.88,
-        clearcoat: this.highQuality ? 0.45 : 0.0,
-        clearcoatRoughness: 0.2,
+        clearcoat: this.preset.clearcoat ? 0.55 : 0.0,
+        clearcoatRoughness: 0.16,
       }),
       brushedTitanium: new THREE.MeshPhysicalMaterial({
-        color: '#222d36',
-        roughness: 0.25,
+        color: '#1e2832',
+        roughness: 0.24,
         metalness: 0.92,
-        clearcoat: this.highQuality ? 0.55 : 0.0,
-        clearcoatRoughness: 0.16,
+        clearcoat: this.preset.clearcoat ? 0.62 : 0.0,
+        clearcoatRoughness: 0.14,
       }),
     };
   }
 
-  regradeModelMaterial(mat) {
-    // Strip pink/magenta/purple AI slop from imported GLBs into cohesive dark steel + phosphor green/teal/amber
-    if (!mat) return;
-    mat.envMapIntensity = 1.28;
+  setQuality(tier) {
+    this.qualityTier = tier;
+    this.preset = QUALITY_PRESETS[tier] || QUALITY_PRESETS.ultra;
+    this.highQuality = tier !== 'eco';
+
+    const cc = this.preset.clearcoat;
+    if (this.materials.ground) this.materials.ground.clearcoat = cc ? 0.55 : 0.0;
+    if (this.materials.plaza) this.materials.plaza.clearcoat = cc ? 0.82 : 0.0;
+    if (this.materials.asphalt) this.materials.asphalt.clearcoat = cc ? 0.85 : 0.0;
+    if (this.materials.darkSteel) this.materials.darkSteel.clearcoat = cc ? 0.55 : 0.0;
+    if (this.materials.brushedTitanium) this.materials.brushedTitanium.clearcoat = cc ? 0.62 : 0.0;
+
+    this.wetUniforms.uPuddleRefl.value =
+      tier === 'eco' ? CITADEL_CONFIG.puddleReflectivity * 0.55 : CITADEL_CONFIG.puddleReflectivity;
+    this.wetUniforms.uRippleStrength.value =
+      tier === 'eco' ? CITADEL_CONFIG.rippleStrength * 0.4 : CITADEL_CONFIG.rippleStrength;
+  }
+
+  regradeModelMaterial(mat, meshName = '', url = '') {
+    if (!mat) return mat;
+
+    // 1. Replace skyscraper window bands with live animated procedural window shader!
+    if (meshName && meshName.startsWith('WinBand') && url.includes('city_tower')) {
+      const seed = (meshName.charCodeAt(meshName.length - 1) || 1) + url.length;
+      return this.createAnimatedWindowMaterial(seed);
+    }
+
+    // 2. Prevent bright white diffuse architectural surfaces (e.g. info_pavilion pillars & drone hulls)
+    //    from blooming or washing out into milky white!
+    const matName = mat.name || '';
+    if (matName === 'Mat_WhiteArch' || matName === 'Mat_Silver') {
+      if (mat.color) mat.color.set('#2c3947');
+      mat.metalness = Math.max(mat.metalness ?? 0.3, 0.72);
+      mat.roughness = 0.32;
+      mat.envMapIntensity = 0.9;
+      return mat;
+    }
+
+    // 3. Calibrate IBL response so obsidian/titanium surfaces hold deep wet contrast
+    mat.envMapIntensity = 0.92;
+
+    // 4. Selective HDR Emissive Calibration:
+    //    Regrade pink/magenta into cohesive cyber-noir emerald/cyan/amber & push true LEDs above 1.8 for bloom
     if (mat.emissive && mat.emissive.r + mat.emissive.g + mat.emissive.b > 0.05) {
       const hsl = {};
       mat.emissive.getHSL(hsl);
-      if (hsl.h > 0.68 || hsl.h < 0.04) {
-        mat.emissive.set('#00e65b');
-        if (mat.color) mat.color.set('#00e65b');
-        mat.emissiveIntensity = Math.min(mat.emissiveIntensity || 1.3, 1.7);
+      if (hsl.h > 0.78 || hsl.h < 0.04) {
+        // Pink/magenta accents -> crisp phosphor emerald
+        mat.emissive.set('#00ff66');
+        if (mat.color) mat.color.set('#00ff66');
+        mat.emissiveIntensity = 2.2;
       } else if (hsl.h >= 0.48 && hsl.h <= 0.62) {
-        mat.emissive.set('#18d4a8');
-        if (mat.color) mat.color.set('#18d4a8');
-        mat.emissiveIntensity = Math.min(mat.emissiveIntensity || 1.3, 1.6);
+        // Cyan accents
+        mat.emissive.set('#00f5d4');
+        if (mat.color) mat.color.set('#00f5d4');
+        mat.emissiveIntensity = 2.1;
+      } else if (matName === 'Mat_WhiteLight') {
+        // Streetlamp LEDs -> warm sodium-white HDR glow
+        mat.emissive.set('#ffcf8a');
+        mat.emissiveIntensity = 2.4;
       } else {
-        mat.emissiveIntensity = Math.min(mat.emissiveIntensity || 1.3, 1.7);
+        mat.emissiveIntensity = Math.max(mat.emissiveIntensity || 1.4, 2.0);
       }
+      mat.toneMapped = false;
+    }
+    return mat;
+  }
+
+  async ensureCompressedDecoders() {
+    if (this._decodersLoaded) return;
+    this._decodersLoaded = true;
+    try {
+      const [{ DRACOLoader }, { MeshoptDecoder }] = await Promise.all([
+        import('three/addons/loaders/DRACOLoader.js'),
+        import('three/addons/libs/meshopt_decoder.module.js'),
+      ]);
+      this.gltfLoader.setMeshoptDecoder(MeshoptDecoder);
+      const dracoLoader = new DRACOLoader();
+      dracoLoader.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/');
+      this.gltfLoader.setDRACOLoader(dracoLoader);
+      this.dracoLoader = dracoLoader;
+    } catch {
+      // Optional decoders unavailable
     }
   }
 
   loadModel(url) {
     if (!this.modelCache.has(url)) {
-      const promise = new Promise((resolve, reject) => {
-        this.gltfLoader.load(
-          url,
-          (gltf) => {
-            gltf.scene.traverse((node) => {
-              if (node.isMesh) {
-                node.castShadow = this.highQuality;
-                node.receiveShadow = this.highQuality;
-                if (Array.isArray(node.material)) {
-                  node.material.forEach((m) => this.regradeModelMaterial(m));
-                } else {
-                  this.regradeModelMaterial(node.material);
+      const loadAttempt = (retried = false) =>
+        new Promise((resolve, reject) => {
+          this.gltfLoader.load(
+            url,
+            (gltf) => {
+              gltf.scene.traverse((node) => {
+                if (node.isMesh) {
+                  node.castShadow = this.preset.shadows;
+                  node.receiveShadow = this.preset.shadows;
+                  if (Array.isArray(node.material)) {
+                    node.material = node.material.map((m) => this.regradeModelMaterial(m, node.name, url));
+                  } else {
+                    node.material = this.regradeModelMaterial(node.material, node.name, url);
+                  }
                 }
+              });
+              resolve(gltf);
+            },
+            undefined,
+            async (err) => {
+              const msg = String(err?.message || err || '');
+              if (!retried && (msg.includes('DRACO') || msg.includes('Meshopt'))) {
+                await this.ensureCompressedDecoders();
+                loadAttempt(true).then(resolve, reject);
+                return;
               }
-            });
-            resolve(gltf);
-          },
-          undefined,
-          (err) => reject(err)
-        );
-      });
-      this.modelCache.set(url, promise);
+              reject(err);
+            }
+          );
+        });
+      this.modelCache.set(url, loadAttempt(false));
     }
     return this.modelCache.get(url);
   }
@@ -750,8 +1281,8 @@ export class AssetManager {
     const animNodes = [];
     clone.traverse((node) => {
       if (node.isMesh) {
-        node.castShadow = this.highQuality;
-        node.receiveShadow = this.highQuality;
+        node.castShadow = this.preset.shadows;
+        node.receiveShadow = this.preset.shadows;
       }
       if (node.name && node.name.startsWith('Anim_')) {
         animNodes.push({
@@ -769,5 +1300,11 @@ export class AssetManager {
 
   loadSoldier(callback) {
     this.gltfLoader.load(soldierAsset, callback);
+  }
+
+  loadSoldierAsync() {
+    return new Promise((resolve, reject) => {
+      this.gltfLoader.load(soldierAsset, resolve, undefined, reject);
+    });
   }
 }

@@ -110,6 +110,7 @@ export const PINNED_PROJECTS = [
     liveLabel: { en: 'TENSORBLOCK MCP INDEX', it: 'INDICE MCP TENSORBLOCK' },
     short: 'MERIDIAN + AXIOM',
     holoSignal: '92 LEAN 4 PROOFS · MCP INDEX',
+    cliCmd: 'meridian lean-audit lean/PvsNP',
     release: 'v1.0.0',
     stats: { stars: 0, forks: 0 },
     communityHighlight: {
@@ -182,6 +183,7 @@ export const PINNED_PROJECTS = [
     liveLabel: { en: 'RELEASES & PAPERS', it: 'RELEASE & PAPER' },
     short: 'NEXUS AI',
     holoSignal: 'v1.0.0-rc.2 · -59.8% TOKENS',
+    cliCmd: 'nexus plan --budget strict --explain',
     release: 'v1.0.0-rc.2',
     stats: { stars: 0, forks: 0 },
     signals: {
@@ -248,6 +250,7 @@ export const PINNED_PROJECTS = [
     forksUrl: 'https://github.com/antofallea/ChronoWeave/forks',
     short: 'CHRONOWEAVE',
     holoSignal: '1 FORK · AWESOME-MCP',
+    cliCmd: 'uvx chronoweave-mcp --wal ./memory.jsonl',
     release: 'v0.3.1',
     stats: { stars: 0, forks: 1, forkedBy: ['wilsonccccc/ChronoWeave'] },
     communityHighlight: {
@@ -316,6 +319,7 @@ export const PINNED_PROJECTS = [
     link: 'https://github.com/antofallea/relational-identity-structure',
     short: 'R.I.S. RESEARCH',
     holoSignal: '0.991 F1 · AUDITED PAPER',
+    cliCmd: 'python -m ris.bench --dataset dblp-acm',
     stats: { stars: 0, forks: 0 },
     signals: {
       en: [
@@ -378,6 +382,7 @@ export const PINNED_PROJECTS = [
     liveLabel: { en: 'PROJECT SITE', it: 'SITO PROGETTO' },
     short: 'VAULTCLOUD VPN',
     holoSignal: 'v1.0.0 · 571 REQ/S · WG VPN',
+    cliCmd: 'docker pull ghcr.io/antofallea/vaultcloud:v1.0.0',
     release: 'v1.0.0',
     stats: { stars: 0, forks: 0 },
     signals: {
@@ -441,6 +446,7 @@ export const PINNED_PROJECTS = [
     liveLabel: { en: 'PROJECT SITE', it: 'SITO PROGETTO' },
     short: 'CYBERDECK OS',
     holoSignal: 'v1.0.0 · KVM KALI LAB',
+    cliCmd: 'make install && cyberdeck-ctl doctor',
     release: 'v1.0.0',
     stats: { stars: 0, forks: 0 },
     signals: {
@@ -503,8 +509,9 @@ export const PINNED_PROJECTS = [
     liveUrl: 'https://antoniofallea.pages.dev',
     liveLabel: { en: 'LIVE 3D CITADEL', it: 'CITADEL 3D LIVE' },
     short: 'ROOT_CITADEL 3D',
-    holoSignal: 'WEBGL2 v4 · GLSL · SHELL',
-    release: 'v4.0.0',
+    holoSignal: 'WEBGL2 v5 · AGX · GLSL',
+    cliCmd: 'git clone https://github.com/antofallea/antonio-fallea-portfolio && npm run dev',
+    release: 'v5.0.0',
     stats: { stars: 0, forks: 0 },
     signals: {
       en: [
@@ -924,8 +931,14 @@ export const UI_COPY = {
     projectsBtn: 'PINNED',
     infoBtn: 'PROFILE',
     qualityHigh: 'ULTRA',
+    qualityMed: 'HIGH',
     qualityPerf: 'ECO',
     soundLabel: 'AUDIO',
+    copyCli: 'COPY CLI',
+    copiedToast: 'Copied CLI command to clipboard',
+    hudToggleLabel: 'HUD',
+    sysLabel: 'SYS',
+    streamingSectors: 'STREAMING PERIMETER',
     foundLabel: 'FLAGSHIPS INSPECTED',
     controlsMove: 'MOVE',
     controlsSprint: 'SPRINT',
@@ -1017,8 +1030,14 @@ export const UI_COPY = {
     projectsBtn: 'PINNATI',
     infoBtn: 'PROFILO',
     qualityHigh: 'ULTRA',
+    qualityMed: 'HIGH',
     qualityPerf: 'ECO',
     soundLabel: 'AUDIO',
+    copyCli: 'COPIA CLI',
+    copiedToast: 'Comando CLI copiato negli appunti',
+    hudToggleLabel: 'HUD',
+    sysLabel: 'SYS',
+    streamingSectors: 'STREAMING SETTORI',
     foundLabel: 'FLAGSHIP ISPEZIONATI',
     controlsMove: 'MUOVI',
     controlsSprint: 'CORRI',

@@ -5,6 +5,7 @@ import { Environment } from './world/Environment.js';
 import { CityBuilder } from './world/CityBuilder.js';
 import { Player } from './entities/Player.js';
 import { UIManager } from './ui/UIManager.js';
+import { QUALITY_PRESETS } from './config/citadelConfig.js';
 import {
   PINNED_PROJECTS,
   ARCHIVE_PROJECTS,
@@ -15,26 +16,47 @@ import {
 } from './data/portfolioData.js';
 import './style.css';
 
-// Ultra quality on Desktop by default, Eco on narrow mobile screens
-const isMobile = window.innerWidth < 780;
-const savedQuality = localStorage.getItem('citadelQuality');
-const highQuality = savedQuality ? savedQuality === 'high' : !isMobile;
+// Determine initial quality tier: ULTRA on Desktop, HIGH on tablet, ECO on narrow mobile
+function resolveInitialQuality() {
+  const saved = localStorage.getItem('citadelQuality');
+  if (saved === 'ultra' || saved === 'high' || saved === 'eco') return saved;
+  if (saved === 'low') return 'eco';
+  if (window.innerWidth < 780) return 'eco';
+  if (window.innerWidth < 1100) return 'high';
+  return 'ultra';
+}
+
+const initialTier = resolveInitialQuality();
+document.body.dataset.quality = initialTier;
 
 const canvas = document.querySelector('#world');
 const audio = new AudioManager();
-const engine = new Engine(canvas, highQuality);
-const assets = new AssetManager(engine.renderer, highQuality);
-const environment = new Environment(engine.scene, highQuality);
-const city = new CityBuilder(engine.scene, assets, highQuality);
+const engine = new Engine(canvas, initialTier);
+const assets = new AssetManager(engine.renderer, initialTier);
+const environment = new Environment(engine.scene, initialTier);
+const city = new CityBuilder(engine.scene, assets, initialTier, environment);
 
 const player = new Player(
   engine.scene,
   engine.camera,
   assets,
   city.colliders,
-  highQuality,
-  (pos) => city.setWaypoint(pos)
+  initialTier,
+  (pos) => city.setWaypoint(pos),
+  engine
 );
+
+// Zero-reload runtime quality hot-swap across every subsystem (ULTRA -> HIGH -> ECO)
+function hotSwapQuality() {
+  const nextTier = engine.cycleQuality();
+  localStorage.setItem('citadelQuality', nextTier);
+  assets.setQuality(nextTier);
+  environment.setQuality(nextTier);
+  city.setQuality(nextTier);
+  player.setQuality(nextTier);
+  ui.setQualityTier(nextTier);
+  return nextTier;
+}
 
 const ui = new UIManager({
   engine,
@@ -47,17 +69,34 @@ const ui = new UIManager({
   infoPlace: INFO_PLACE,
   archiveVaultPlace: ARCHIVE_VAULT_PLACE,
   districts: DISTRICTS,
-  highQuality,
-  onToggleQuality: () => {
-    localStorage.setItem('citadelQuality', highQuality ? 'eco' : 'high');
-    window.location.reload();
-  },
+  qualityTier: initialTier,
+  onToggleQuality: hotSwapQuality,
 });
 
-// Start real-time loop immediately so the storm sky & rain animate smoothly while assets mount
+// Expose runtime debug/tuning handle on window for instant visual inspection
+window.__CITADEL__ = {
+  engine,
+  assets,
+  environment,
+  city,
+  player,
+  ui,
+  setQuality: (tier) => {
+    if (!QUALITY_PRESETS[tier]) return;
+    engine.setQuality(tier);
+    localStorage.setItem('citadelQuality', tier);
+    assets.setQuality(tier);
+    environment.setQuality(tier);
+    city.setQuality(tier);
+    player.setQuality(tier);
+    ui.setQualityTier(tier);
+  },
+};
+
+// Start live 3D loop immediately so the nocturnal storm Citadel orbits smoothly behind the boot screen
 engine.addUpdateCallback((delta, time) => {
   environment.update(delta, time);
-  player.update(delta);
+  player.update(delta, time);
   city.update(delta, time);
   ui.update();
 });
@@ -68,10 +107,17 @@ hydrateLiveGitHubStats().then((updated) => {
   if (updated) ui.refreshLiveStats();
 });
 
-// Mount the 6 pinned flagship monuments + WHOAMI + secluded NW archive bunker
+// Progressive Two-Phase Loading:
+// Phase A unlocks ./ENTER_CITADEL in ~1.5-2.5s once central core + operative mount;
+// Phase B streams remaining GLB sectors, skyline, traffic & flora seamlessly in background!
 city
-  .build(PINNED_PROJECTS, INFO_PLACE, ARCHIVE_VAULT_PLACE, (pct) => ui.setLoadingProgress(pct))
+  .build(PINNED_PROJECTS, INFO_PLACE, ARCHIVE_VAULT_PLACE, {
+    playerReadyPromise: player.modelReadyPromise,
+    onProgress: (pct, stage) => ui.setLoadingProgress(pct, stage),
+    onCoreReady: () => ui.setCoreReady(),
+  })
   .catch((err) => {
     console.error('Failed to initialize Citadel 3D world:', err);
+    ui.setCoreReady();
     ui.setLoadingProgress(100);
   });

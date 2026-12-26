@@ -1,5 +1,5 @@
 export class HackerTerminal {
-  constructor({ projects, archiveProjects, infoPlace, archiveVaultPlace, ui, engine, audio }) {
+  constructor({ projects, archiveProjects, infoPlace, archiveVaultPlace, ui, engine, audio, city, player }) {
     this.projects = projects;
     this.archiveProjects = archiveProjects;
     this.infoPlace = infoPlace;
@@ -7,6 +7,8 @@ export class HackerTerminal {
     this.ui = ui;
     this.engine = engine;
     this.audio = audio;
+    this.city = city;
+    this.player = player;
 
     this.root = document.querySelector('#hackerTerminal');
     this.output = document.querySelector('#terminalOutput');
@@ -108,6 +110,8 @@ export class HackerTerminal {
     this.isOpen = true;
     this.root.classList.add('open');
     this.root.setAttribute('aria-hidden', 'false');
+    // Subtle upward camera pitch so operative & monolith remain visible above the terminal glass
+    this.player?.setTerminalOpen?.(true);
     this.audio?.playClick?.();
     requestAnimationFrame(() => this.input?.focus());
   }
@@ -117,6 +121,7 @@ export class HackerTerminal {
     this.isOpen = false;
     this.root.classList.remove('open');
     this.root.setAttribute('aria-hidden', 'true');
+    this.player?.setTerminalOpen?.(false);
     this.input?.blur();
   }
 
@@ -134,18 +139,19 @@ export class HackerTerminal {
     this.output.scrollTop = this.output.scrollHeight;
   }
 
-  streamLines(items, intervalMs = 65) {
+  streamLines(items, intervalMs = 65, onStep = null) {
     this.clearTimers();
     items.forEach((item, idx) => {
       const id = setTimeout(() => {
         this.appendLine(item.text, item.cls || 'term-line');
+        if (onStep) onStep(item, idx);
       }, idx * intervalMs);
       this.activeTimers.push(id);
     });
   }
 
   printBanner() {
-    this.appendLine('CITADEL_OS v4.0 // tty0 — ROOT SHELL & FORMAL AUDIT CONSOLE', 'term-line term-accent');
+    this.appendLine('CITADEL_OS v5.0 // tty0 — ROOT SHELL & FORMAL AUDIT CONSOLE', 'term-line term-accent');
     this.appendLine('Mounted: 7 flagship nodes (incl. MERIDIAN + AXIOM Lean 4) + /var/archive/unito', 'term-line term-dim');
     this.appendLine('Type "help" or click a quick command below. [V] toggles Netrunner Vision.', 'term-line term-dim');
   }
@@ -198,10 +204,10 @@ export class HackerTerminal {
         { text: 'AVAILABLE COMMANDS:', cls: 'term-line term-violet' },
         { text: '  ls [/pinned | /var/archive]  List mounted flagship or UniTO archive nodes' },
         { text: '  lean verify                  Run live Lean 4.16.0 kernel audit on MERIDIAN (92 proofs)' },
-        { text: '  nmap citadel                 Port & service recon across all 7 Citadel nodes' },
-        { text: '  warp <node>                  Teleport avatar to node (meridian, nexus, chronoweave, ...)' },
-        { text: '  cat <node>                   Print node specs & open technical dossier' },
-        { text: '  vision                       Toggle Netrunner Sobel Cyber-Vision optics [V]' },
+        { text: '  nmap citadel                 Launch 3D sonar & port recon across all 7 Citadel nodes' },
+        { text: '  warp <node>                  Cinematic spline flight to node (meridian, nexus, chronoweave, ...)' },
+        { text: '  cat <node>                   Print node specs & open 3D technical dossier' },
+        { text: '  vision                       Toggle Netrunner 3D Shockwave Cyber-Vision [V]' },
         { text: '  whoami                       Engineer profile, UniTO OS TA & CV' },
         { text: '  clear | exit                 Clear terminal or close console' },
       ], 22);
@@ -243,9 +249,8 @@ export class HackerTerminal {
     }
 
     if ((verb === 'lean' && (!arg || arg.includes('verify') || arg.includes('audit'))) || verb === 'axiom') {
-      this.engine?.triggerGlitch?.(0.55, 0.28);
-      this.audio?.playDiscover?.();
-      this.streamLines([
+      this.engine?.triggerGlitch?.(0.45, 0.25);
+      const verifyLines = [
         { text: '[AXIOM] Launching Lean 4.16.0 kernel verification on lean/PvsNP/ ...', cls: 'term-line term-violet' },
         { text: '  ✓ Foundations.lean         20 theorems  [propext, Quot.sound]  0 sorry', cls: 'term-line term-accent' },
         { text: '  ✓ BooleanCircuits.lean     11 theorems  [clean]                0 sorry', cls: 'term-line term-accent' },
@@ -259,15 +264,29 @@ export class HackerTerminal {
         { text: '  ✓ WilliamsMethod.lean       7 theorems  [branchSAT 6,009x]     0 sorry', cls: 'term-line term-violet' },
         { text: '  ✓ Barriers.lean             7 theorems  [BGS · RR · AW · KL]   0 sorry', cls: 'term-line term-accent' },
         { text: '[CERTIFIED] 92/92 theorems kernel-verified · 0 sorry · 0 custom axioms.', cls: 'term-line term-cyan' },
-      ], 58);
+      ];
+      // Sync live emerald/gold light pulses on MERIDIAN + AXIOM monolith & harmonic chimes during verification!
+      this.streamLines(verifyLines, 68, (item, idx) => {
+        if (idx > 0 && idx < verifyLines.length - 1) {
+          this.city?.triggerMeridianVerifyPulse?.(idx);
+          this.audio?.playVerifyStep?.(idx - 1);
+        } else if (idx === verifyLines.length - 1) {
+          this.city?.triggerMonumentAwakening?.('meridian');
+          this.audio?.playDiscover?.();
+        }
+      });
       return;
     }
 
     if (verb === 'nmap' || verb === 'scan') {
-      this.engine?.triggerGlitch?.(0.6, 0.3);
-      this.audio?.playGlitch?.();
+      this.engine?.triggerGlitch?.(0.55, 0.28);
+      this.audio?.playSonarPing?.();
+      // Launch a real 3D expanding sonar ring across the wet ground AND on the radar!
+      this.city?.triggerSonarWave?.(this.player?.group?.position);
+      this.ui?.triggerRadarSonar?.();
+
       this.streamLines([
-        { text: 'Starting Nmap 7.95 ( https://citadel.antofallea.local )', cls: 'term-line term-cyan' },
+        { text: 'Starting Nmap 7.95 ( https://citadel.antofallea.local ) — 3D SONAR ACTIVE', cls: 'term-line term-cyan' },
         { text: 'HOST             SERVICE               STATE     SIGNAL', cls: 'term-line term-dim' },
         { text: 'sec-02/meridian  mcp-stdio / lean4     OPEN      17 tools · 92 proofs · 4x MCP', cls: 'term-line term-violet' },
         { text: 'sec-01/nexus-ai  8000/tcp + grpc/mcp   OPEN      -59.8% tokens · 256->16 GPU', cls: 'term-line term-accent' },
@@ -285,8 +304,8 @@ export class HackerTerminal {
       const state = this.ui.toggleVision();
       this.appendLine(
         state
-          ? '[OPTICS] NETRUNNER CYBER-VISION ENGAGED (Sobel wireframe + phosphor scan).'
-          : '[OPTICS] Standard Cyber-Noir ACES Filmic optics restored.',
+          ? '[OPTICS] NETRUNNER 3D SHOCKWAVE VISION ENGAGED (Sobel wireframe + 3D tags).'
+          : '[OPTICS] Standard Cyber-Noir AgX HDR optics restored.',
         state ? 'term-line term-cyan' : 'term-line term-dim'
       );
       return;
@@ -298,7 +317,7 @@ export class HackerTerminal {
         this.appendLine(`ERR: unknown 3D node "${arg}". Try: meridian, nexus, chronoweave, ris, vaultcloud, cyberdeck, portfolio3d`, 'term-line term-amber');
         return;
       }
-      this.appendLine(`[WARP] Locking coordinates for ${target.short} [${target.position.x}, ${target.position.z}]...`, 'term-line term-accent');
+      this.appendLine(`[WARP] Locking spline trajectory for ${target.short} [${target.position.x}, ${target.position.z}]...`, 'term-line term-accent');
       this.close();
       this.ui.warpToPlace(target, false);
       return;
@@ -312,7 +331,7 @@ export class HackerTerminal {
       }
       if (target.id === 'info') {
         this.close();
-        this.ui.infoDialog?.showModal();
+        this.ui.openInfoModal();
         return;
       }
       if (target.id === 'archive_vault') {
@@ -320,7 +339,7 @@ export class HackerTerminal {
         this.ui.openArchiveVault();
         return;
       }
-      this.appendLine(`[DOSSIER] Opening ${target.short} (${target.link})`, 'term-line term-cyan');
+      this.appendLine(`[DOSSIER] Opening 3D inspection dossier for ${target.short} (${target.link})`, 'term-line term-cyan');
       this.close();
       this.ui.openProject(target);
       return;
