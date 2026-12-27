@@ -41,21 +41,8 @@ body,
   -webkit-font-smoothing: antialiased;
 }
 
-/* Subtle CRT micro-scanline film overlay (kept very light so AgX blacks stay clean) */
-body::after {
-  content: '';
-  position: fixed;
-  inset: 0;
-  z-index: 999;
-  pointer-events: none;
-  background: repeating-linear-gradient(
-    to bottom,
-    rgba(0, 0, 0, 0) 0px,
-    rgba(0, 0, 0, 0) 2px,
-    rgba(0, 255, 102, 0.011) 3px,
-    rgba(0, 0, 0, 0.032) 4px
-  );
-}
+/* Ultra-clear optics: NO CRT scanlines over the 3D WebGL scene!
+   Subtle scanlines are strictly scoped to Netrunner Vision shader & Root Shell console. */
 
 /* ECO Mode optical vignette & Netrunner Vision fallback so ECO stays deep cyber-noir */
 body[data-quality='eco']::before {
@@ -368,7 +355,7 @@ body.hud-compact #controlsHud {
   align-items: center;
   gap: 8px;
   min-width: 0;
-  flex: 0 1 auto;
+  flex: 0 0 auto;
 }
 
 .zone-readout .tiny {
@@ -2773,6 +2760,9 @@ body.netrunner-vision .map-card {
   .top-hud {
     gap: 8px;
   }
+  .zone-readout {
+    flex: 0 1 auto;
+  }
   .sys-inline {
     display: none;
   }
@@ -2914,6 +2904,643 @@ body.netrunner-vision .map-card {
   .directory-dialog,
   .info-dialog {
     padding: 18px;
+  }
+}
+
+/* =========================================================
+   LUMINOUS PORTAL IRIS TRANSITION (ZERO BLACK SCREEN!)
+   ========================================================= */
+.portal-iris {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  pointer-events: none;
+  display: grid;
+  place-items: center;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.36s var(--ease-expo), visibility 0.36s ease;
+  background: radial-gradient(
+    circle at center,
+    color-mix(in srgb, var(--portal-accent, #00ff66) 28%, rgba(6, 14, 20, 0.85)) 0%,
+    rgba(4, 10, 16, 0.92) 72%
+  );
+  backdrop-filter: blur(16px);
+}
+
+.portal-iris.opening {
+  opacity: 1;
+  visibility: visible;
+}
+
+.portal-iris.closing {
+  opacity: 0;
+  visibility: visible;
+}
+
+.portal-iris-ring {
+  position: absolute;
+  width: 24vmin;
+  height: 24vmin;
+  border-radius: 50%;
+  border: 2px solid var(--portal-accent, #00ff66);
+  box-shadow:
+    0 0 60px var(--portal-accent, #00ff66),
+    inset 0 0 40px var(--portal-accent, #00ff66);
+  transform: scale(0.15);
+  transition: transform 0.52s var(--ease-expo);
+}
+
+.portal-iris.opening .portal-iris-ring {
+  transform: scale(5.4);
+}
+
+.portal-iris.closing .portal-iris-ring {
+  transform: scale(8.5);
+}
+
+.portal-iris-core {
+  width: 14vmin;
+  height: 14vmin;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--portal-accent, #00ff66) 0%, transparent 72%);
+  opacity: 0.72;
+  transform: scale(0.4);
+  transition: transform 0.45s var(--ease-expo);
+}
+
+.portal-iris.opening .portal-iris-core {
+  transform: scale(4.2);
+}
+
+/* Hide Citadel HUD cleanly when immersed inside any of the 7 Dedicated 3D Realms */
+body.realm-active .hud,
+body.realm-active .interaction-prompt,
+body.realm-active .vision-labels,
+body.realm-active .touch-controls,
+body.realm-active .district-announcement {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  visibility: hidden !important;
+}
+
+/* =========================================================
+   DEDICATED 3D POCKET WORLD ("REALM") OVERLAY & DIRECTOR BAR
+   ========================================================= */
+.realm-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.45s var(--ease-expo);
+}
+
+.realm-overlay[hidden] {
+  display: none;
+}
+
+.realm-overlay.visible {
+  opacity: 1;
+}
+
+.realm-top-bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  padding: clamp(10px, 1.1vw, 14px) clamp(12px, 1.8vw, 24px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: linear-gradient(to bottom, rgba(3, 8, 13, 0.92) 0%, rgba(3, 8, 13, 0.52) 72%, transparent 100%);
+  border-bottom: 1px solid color-mix(in srgb, var(--realm-accent, #00ff66) 24%, transparent);
+  pointer-events: none;
+}
+
+.realm-top-bar > * {
+  pointer-events: auto;
+}
+
+.realm-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: 3px;
+  border: 1px solid rgba(148, 178, 172, 0.28);
+  background: rgba(6, 12, 18, 0.88);
+  color: #e8f4ee;
+  font: 600 10px var(--mono);
+  letter-spacing: 0.09em;
+  backdrop-filter: blur(14px);
+  white-space: nowrap;
+}
+
+.realm-btn:hover {
+  border-color: var(--realm-accent, var(--emerald));
+  background: color-mix(in srgb, var(--realm-accent, #00ff66) 14%, rgba(6, 12, 18, 0.92));
+  color: #ffffff;
+}
+
+.realm-btn.active {
+  border-color: var(--realm-accent, var(--emerald));
+  color: var(--realm-accent, var(--emerald));
+}
+
+.realm-btn.compact {
+  padding: 7px 9px;
+}
+
+.realm-btn kbd {
+  font: 600 9px var(--mono);
+  padding: 1px 5px;
+  border-radius: 2px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: var(--text-soft);
+}
+
+.realm-exit-btn {
+  border-color: color-mix(in srgb, var(--realm-accent, #00ff66) 50%, transparent);
+}
+
+.realm-exit-btn em {
+  font-style: normal;
+  color: var(--realm-accent, var(--emerald));
+  font-size: 13px;
+}
+
+.realm-switcher {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.realm-nav-arrow {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border-radius: 3px;
+  border: 1px solid rgba(148, 178, 172, 0.28);
+  background: rgba(6, 12, 18, 0.88);
+  color: #e2f2eb;
+  font-size: 11px;
+  backdrop-filter: blur(12px);
+}
+
+.realm-nav-arrow:hover {
+  border-color: var(--realm-accent, var(--emerald));
+  color: var(--realm-accent, var(--emerald));
+}
+
+.realm-id-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 13px;
+  border-radius: 3px;
+  background: rgba(5, 11, 16, 0.92);
+  border: 1px solid color-mix(in srgb, var(--realm-accent, #00ff66) 44%, transparent);
+  backdrop-filter: blur(16px);
+  white-space: nowrap;
+}
+
+.realm-id-pill b {
+  font: 700 9.5px var(--mono);
+  color: var(--ink);
+  background: var(--realm-accent, var(--emerald));
+  padding: 2px 6px;
+  border-radius: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.realm-id-pill strong {
+  font: 700 11.5px var(--mono);
+  letter-spacing: 0.08em;
+  color: #f4fbf7;
+}
+
+.realm-top-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Collapsible Right Synchronized Narrative Card ([I]) */
+.realm-narrative-card {
+  position: fixed;
+  top: 66px;
+  right: clamp(12px, 1.8vw, 24px);
+  width: min(370px, calc(100vw - 24px));
+  max-height: calc(100vh - 206px);
+  overflow-y: auto;
+  padding: 18px 20px;
+  border-radius: 5px;
+  background: rgba(5, 10, 16, 0.84);
+  border: 1px solid color-mix(in srgb, var(--realm-accent, #00ff66) 38%, transparent);
+  border-left: 3px solid var(--realm-accent, var(--emerald));
+  backdrop-filter: blur(22px) saturate(140%);
+  box-shadow: 0 22px 64px rgba(0, 0, 0, 0.72);
+  pointer-events: auto;
+  transition: transform 0.36s var(--ease-expo), opacity 0.3s ease;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(0, 255, 102, 0.35) transparent;
+}
+
+.realm-narrative-card.collapsed {
+  opacity: 0;
+  transform: translateX(48px);
+  pointer-events: none;
+}
+
+.realm-narrative-card.chapter-swap h2,
+.realm-narrative-card.chapter-swap .realm-narr-body {
+  animation: staggerUp 0.36s var(--ease-expo) both;
+}
+
+.realm-eyebrow {
+  margin: 0 0 8px;
+  font: 600 9px var(--mono);
+  letter-spacing: 0.14em;
+  color: var(--realm-accent, var(--emerald));
+  text-transform: uppercase;
+}
+
+.realm-chap-header {
+  margin-bottom: 6px;
+}
+
+.realm-chap-tag {
+  display: inline-block;
+  font: 700 9px var(--mono);
+  letter-spacing: 0.14em;
+  padding: 2px 7px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--realm-accent, #00ff66) 16%, transparent);
+  border: 1px solid color-mix(in srgb, var(--realm-accent, #00ff66) 44%, transparent);
+  color: #e8fff4;
+}
+
+.realm-narrative-card h2 {
+  margin: 0 0 9px;
+  font-size: 19px;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  color: #f4fbf7;
+}
+
+.realm-narr-body {
+  margin: 0 0 14px;
+  font-size: 13px;
+  line-height: 1.56;
+  color: #cddfd6;
+}
+
+.realm-metric-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  border-radius: 3px;
+  background: rgba(3, 8, 12, 0.88);
+  border: 1px solid color-mix(in srgb, var(--realm-accent, #00ff66) 36%, transparent);
+}
+
+.realm-metric-hero span {
+  font: 600 8.8px var(--mono);
+  letter-spacing: 0.14em;
+  color: var(--text-muted);
+}
+
+.realm-metric-hero strong {
+  font: 700 16px var(--mono);
+  letter-spacing: 0.04em;
+  color: var(--realm-accent, var(--emerald));
+  font-variant-numeric: tabular-nums;
+}
+
+.realm-signals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 10px;
+}
+
+.realm-signals .sig-pill {
+  font-size: 8.6px;
+  padding: 3px 6px;
+}
+
+.realm-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 12px;
+}
+
+.realm-tags span {
+  font: 500 9px var(--mono);
+  padding: 3px 7px;
+  border-radius: 2px;
+  border: 1px solid rgba(148, 178, 172, 0.24);
+  background: rgba(12, 20, 26, 0.8);
+  color: #bdd4ca;
+}
+
+.realm-cli {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 9px;
+  margin-bottom: 12px;
+  border-radius: 3px;
+  background: rgba(2, 6, 10, 0.9);
+  border: 1px solid rgba(0, 255, 102, 0.24);
+  font-family: var(--mono);
+}
+
+.realm-cli[hidden] {
+  display: none;
+}
+
+.realm-cli code {
+  font-size: 10px;
+  color: #b8f5d2;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+.realm-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.realm-links .repo-button,
+.realm-links .live-button {
+  padding: 9px 14px;
+  font-size: 10px;
+}
+
+/* Bottom Cinematic Director Control Bar */
+.realm-director-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  width: min(920px, calc(100vw - 24px));
+  padding: 11px 14px 12px;
+  border-radius: 5px;
+  background: rgba(5, 10, 16, 0.88);
+  border: 1px solid color-mix(in srgb, var(--realm-accent, #00ff66) 36%, transparent);
+  backdrop-filter: blur(22px) saturate(145%);
+  box-shadow: 0 20px 56px rgba(0, 0, 0, 0.78);
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.director-row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.director-transport {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.dir-ctrl-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border-radius: 3px;
+  border: 1px solid color-mix(in srgb, var(--realm-accent, #00ff66) 55%, transparent);
+  background: color-mix(in srgb, var(--realm-accent, #00ff66) 15%, rgba(6, 12, 18, 0.9));
+  color: #ffffff;
+  font: 700 10px var(--mono);
+  letter-spacing: 0.08em;
+}
+
+.dir-ctrl-btn.play-btn {
+  width: 36px;
+  height: 30px;
+  padding: 0;
+  font-size: 11px;
+}
+
+.dir-ctrl-btn.play-btn.paused {
+  background: var(--realm-accent, var(--emerald));
+  color: var(--ink);
+}
+
+.dir-ctrl-btn.continue-btn {
+  background: var(--realm-accent, var(--emerald));
+  color: var(--ink);
+  box-shadow: 0 0 20px color-mix(in srgb, var(--realm-accent, #00ff66) 50%, transparent);
+  animation: pulseDot 1.3s ease-in-out infinite;
+}
+
+.dir-ctrl-btn.resume-btn {
+  border-color: var(--amber);
+  background: rgba(245, 158, 11, 0.2);
+  color: #ffe2a8;
+}
+
+.dir-ctrl-btn.resume-btn:hover {
+  background: var(--amber);
+  color: var(--ink);
+}
+
+.dir-ctrl-btn[hidden] {
+  display: none;
+}
+
+.director-mode-badge {
+  padding: 5px 10px;
+  border-radius: 2px;
+  border: 1px solid rgba(148, 178, 172, 0.28);
+  background: rgba(10, 18, 24, 0.82);
+  color: var(--text-soft);
+  font: 600 9.2px var(--mono);
+  letter-spacing: 0.1em;
+}
+
+.director-mode-badge.free {
+  border-color: var(--amber);
+  color: #ffd382;
+  background: rgba(245, 158, 11, 0.14);
+}
+
+.director-pace-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 3px;
+  background: rgba(3, 8, 12, 0.88);
+  border: 1px solid rgba(148, 178, 172, 0.2);
+}
+
+.director-pace-bar button {
+  padding: 4px 8px;
+  border-radius: 2px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  font: 600 9.5px var(--mono);
+  letter-spacing: 0.06em;
+}
+
+.director-pace-bar button:hover {
+  color: #ffffff;
+}
+
+.director-pace-bar button.active {
+  background: var(--realm-accent, var(--emerald));
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.realm-scrubber {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.realm-chap-seg {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 6px 8px;
+  border-radius: 3px;
+  border: 1px solid rgba(148, 178, 172, 0.16);
+  background: rgba(10, 17, 23, 0.72);
+  text-align: left;
+}
+
+.realm-chap-seg:hover {
+  border-color: color-mix(in srgb, var(--realm-accent, #00ff66) 52%, transparent);
+  background: rgba(14, 24, 32, 0.9);
+}
+
+.realm-chap-seg.active {
+  border-color: var(--realm-accent, var(--emerald));
+  background: color-mix(in srgb, var(--realm-accent, #00ff66) 10%, rgba(10, 18, 24, 0.92));
+}
+
+.chap-seg-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.chap-seg-head b {
+  font: 700 9px var(--mono);
+  color: var(--realm-accent, var(--emerald));
+  flex: none;
+}
+
+.chap-seg-head em {
+  font-style: normal;
+  font: 600 9.5px var(--mono);
+  color: #dcebe3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chap-seg-track {
+  display: block;
+  width: 100%;
+  height: 3px;
+  border-radius: 2px;
+  background: rgba(148, 178, 172, 0.2);
+  overflow: hidden;
+}
+
+.chap-seg-fill {
+  display: block;
+  height: 100%;
+  width: 0%;
+  background: var(--realm-accent, var(--emerald));
+  box-shadow: 0 0 10px var(--realm-accent, var(--emerald));
+  transition: width 0.12s linear;
+}
+
+/* Responsive adjustments for Dedicated 3D Realm Overlay */
+@media (max-width: 899px) {
+  .realm-top-bar {
+    flex-wrap: wrap;
+    row-gap: 6px;
+    padding: 8px 10px;
+  }
+  .realm-narrative-card {
+    top: auto;
+    bottom: 186px;
+    left: 12px;
+    right: 12px;
+    width: auto;
+    max-height: 28vh;
+    padding: 12px 14px;
+  }
+  .realm-director-bar {
+    bottom: 10px;
+    padding: 9px 10px;
+    gap: 7px;
+  }
+  .realm-scrubber {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px;
+  }
+  .realm-chap-seg {
+    padding: 5px 7px;
+  }
+  .realm-exit-btn kbd,
+  .realm-btn kbd {
+    display: none;
+  }
+}
+
+@media (max-width: 600px) {
+  .realm-top-bar {
+    gap: 6px;
+  }
+  .realm-switcher {
+    order: 3;
+    width: 100%;
+    justify-content: center;
+  }
+  .realm-id-pill {
+    flex: 1 1 auto;
+    justify-content: center;
+    padding: 5px 10px;
+  }
+  .realm-id-pill strong {
+    max-width: 165px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .director-mode-badge {
+    display: none;
+  }
+  .realm-narrative-card {
+    bottom: 174px;
+    max-height: 25vh;
   }
 }
 

@@ -5,6 +5,7 @@ import { Environment } from './world/Environment.js';
 import { CityBuilder } from './world/CityBuilder.js';
 import { Player } from './entities/Player.js';
 import { UIManager } from './ui/UIManager.js';
+import { RealmManager } from './realms/RealmManager.js';
 import { QUALITY_PRESETS } from './config/citadelConfig.js';
 import {
   PINNED_PROJECTS,
@@ -46,7 +47,8 @@ const player = new Player(
   engine
 );
 
-// Zero-reload runtime quality hot-swap across every subsystem (ULTRA -> HIGH -> ECO)
+// Zero-reload runtime quality hot-swap across Citadel & any active 3D Realm (ULTRA -> HIGH -> ECO)
+let realmManager = null;
 function hotSwapQuality() {
   const nextTier = engine.cycleQuality();
   localStorage.setItem('citadelQuality', nextTier);
@@ -55,6 +57,7 @@ function hotSwapQuality() {
   city.setQuality(nextTier);
   player.setQuality(nextTier);
   ui.setQualityTier(nextTier);
+  realmManager?.setQuality(nextTier);
   return nextTier;
 }
 
@@ -73,7 +76,18 @@ const ui = new UIManager({
   onToggleQuality: hotSwapQuality,
 });
 
-// Expose runtime debug/tuning handle on window for instant visual inspection
+// Single-WebGL2-Context Realm Manager hosting all 7 Dedicated 3D Project Worlds
+realmManager = new RealmManager({
+  engine,
+  player,
+  city,
+  audio,
+  ui,
+  projects: PINNED_PROJECTS,
+});
+ui.setRealmManager(realmManager);
+
+// Expose runtime debug/tuning handle on window for instant tuning & memory leak verification
 window.__CITADEL__ = {
   engine,
   assets,
@@ -81,6 +95,7 @@ window.__CITADEL__ = {
   city,
   player,
   ui,
+  realms: realmManager,
   setQuality: (tier) => {
     if (!QUALITY_PRESETS[tier]) return;
     engine.setQuality(tier);
@@ -90,11 +105,16 @@ window.__CITADEL__ = {
     city.setQuality(tier);
     player.setQuality(tier);
     ui.setQualityTier(tier);
+    realmManager.setQuality(tier);
   },
 };
 
-// Start live 3D loop immediately so the nocturnal storm Citadel orbits smoothly behind the boot screen
+// Single unified RAF loop: runs either the active 3D Project Realm or ROOT_CITADEL (zero wasted GPU/CPU!)
 engine.addUpdateCallback((delta, time) => {
+  if (realmManager.isActive()) {
+    realmManager.update(delta);
+    return;
+  }
   environment.update(delta, time);
   player.update(delta, time);
   city.update(delta, time);
@@ -107,9 +127,7 @@ hydrateLiveGitHubStats().then((updated) => {
   if (updated) ui.refreshLiveStats();
 });
 
-// Progressive Two-Phase Loading:
-// Phase A unlocks ./ENTER_CITADEL in ~1.5-2.5s once central core + operative mount;
-// Phase B streams remaining GLB sectors, skyline, traffic & flora seamlessly in background!
+// Progressive Two-Phase Loading (fast Phase-A unlock <2s, Phase-B non-blocking streaming)
 city
   .build(PINNED_PROJECTS, INFO_PLACE, ARCHIVE_VAULT_PLACE, {
     playerReadyPromise: player.modelReadyPromise,

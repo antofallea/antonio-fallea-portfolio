@@ -1,5 +1,5 @@
-// Central runtime-tunable parameters for ROOT_CITADEL v5 Next-Gen
-// Exposed on window.CITADEL_CONFIG so visuals and timing can be tuned live.
+// Central runtime-tunable parameters for ROOT_CITADEL v6 Ultra-Clear + 7 Interactive Realms
+// Exposed on window.CITADEL_CONFIG for instant real-time tuning.
 
 const reducedMotionQuery =
   typeof window !== 'undefined' && typeof window.matchMedia === 'function'
@@ -17,15 +17,15 @@ export const QUALITY_PRESETS = {
     msaaSamples: 4,
     planarReflections: true,
     reflectorResolution: 512,
-    rainCount: 3200,
-    sprayCount: 340,
-    moteCount: 220,
+    rainCount: 2800,
+    sprayCount: 300,
+    moteCount: 160,
     skyTrafficCount: 10,
-    envIntensity: 0.58,
-    exposure: 0.96,
-    bloomStrength: 0.36,
-    bloomRadius: 0.48,
-    bloomThreshold: 1.28,
+    envIntensity: 0.66,
+    exposure: 1.02,
+    bloomStrength: 0.28,
+    bloomRadius: 0.38,
+    bloomThreshold: 1.35,
     clearcoat: true,
     volumetricCones: true,
     skyHolograms: true,
@@ -40,15 +40,15 @@ export const QUALITY_PRESETS = {
     msaaSamples: 2,
     planarReflections: true,
     reflectorResolution: 256,
-    rainCount: 1800,
-    sprayCount: 180,
-    moteCount: 120,
+    rainCount: 1600,
+    sprayCount: 160,
+    moteCount: 90,
     skyTrafficCount: 7,
-    envIntensity: 0.52,
-    exposure: 0.96,
-    bloomStrength: 0.38,
-    bloomRadius: 0.48,
-    bloomThreshold: 1.22,
+    envIntensity: 0.58,
+    exposure: 1.01,
+    bloomStrength: 0.24,
+    bloomRadius: 0.36,
+    bloomThreshold: 1.36,
     clearcoat: true,
     volumetricCones: true,
     skyHolograms: true,
@@ -56,22 +56,22 @@ export const QUALITY_PRESETS = {
   eco: {
     id: 'eco',
     label: 'ECO',
-    maxDpr: 1.15,
+    maxDpr: 1.2,
     shadows: false,
     shadowMapSize: 512,
     postProcessing: false,
     msaaSamples: 0,
     planarReflections: false,
     reflectorResolution: 128,
-    rainCount: 850,
+    rainCount: 750,
     sprayCount: 0,
     moteCount: 0,
     skyTrafficCount: 4,
-    envIntensity: 0.42,
-    exposure: 0.92,
+    envIntensity: 0.52,
+    exposure: 0.98,
     bloomStrength: 0.0,
-    bloomRadius: 0.4,
-    bloomThreshold: 1.35,
+    bloomRadius: 0.38,
+    bloomThreshold: 1.4,
     clearcoat: false,
     volumetricCones: false,
     skyHolograms: false,
@@ -79,42 +79,51 @@ export const QUALITY_PRESETS = {
 };
 
 export const CITADEL_CONFIG = {
-  // Lighting & Color Pipeline
-  toneMappingExposure: 0.96,
-  envIntensity: 0.58,
-  fogColor: '#04090e',
-  fogDensity: 0.0086,
-  heightFogOpacity: 0.24,
+  // Lighting & Ultra-Clear Color Pipeline
+  exposure: 1.02,
+  toneMappingExposure: 1.02,
+  envIntensity: 0.66,
+  rimLightIntensity: 0.95,
+  fogColor: '#03070d',
+  fogDensity: 0.0036,
+  heightFogOpacity: 0.05,
 
-  // Selective HDR Bloom
-  bloomStrength: 0.36,
-  bloomRadius: 0.48,
-  bloomThreshold: 1.28,
+  // Surgical Selective HDR Bloom
+  bloomStrength: 0.28,
+  bloomRadius: 0.38,
+  bloomThreshold: 1.35,
 
-  // Film & Optics
-  filmGrain: 0.018,
-  vignetteStrength: 0.44,
-  chromaticAberration: 0.0011,
+  // Optical Post-FX (crystal clear at rest; CA only activates during Sprint / Warp / Portal)
+  filmGrain: 0.006,
+  vignetteStrength: 0.24,
+  chromaticAberration: 0.0,
 
-  // Rain & Wet Surfaces
-  rainIntensity: 1.0,
-  puddleReflectivity: 0.9,
-  rippleStrength: 1.0,
+  // Rain & Mirror-Wet Surfaces
+  rainIntensity: 0.92,
+  puddleIntensity: 0.96,
+  puddleReflectivity: 0.96,
+  rippleStrength: 0.92,
 
   // Camera & Cinematic Transitions (seconds)
   baseFov: 50,
   sprintFov: 62,
   warpPeakFov: 78,
-  introSwoopDuration: 1.35,
+  portalPeakFov: 82,
+  introSwoopDuration: 1.3,
   warpDuration: 1.05,
-  inspectTransitionDuration: 0.78,
+  portalDuration: 1.1,
+  inspectTransitionDuration: 0.72,
   visionWaveDuration: 0.85,
   sonarWaveDuration: 2.1,
+
+  // Dedicated 3D Worlds (Realms) Director Settings
+  defaultRealmPace: 1.0, // 0.5 | 1 | 1.5 | 2 | 'step'
+  realmChapterDuration: 9.0, // base seconds per chapter at 1x
 
   // Accessibility
   reducedMotion: Boolean(reducedMotionQuery.matches),
 
-  // Live hooks populated by Engine / Environment / CityBuilder
+  // Live reactive config pub/sub
   _listeners: new Set(),
   onChange(fn) {
     this._listeners.add(fn);
@@ -123,6 +132,12 @@ export const CITADEL_CONFIG = {
   set(key, value) {
     if (!(key in this)) return;
     this[key] = value;
+    // Keep friendly aliases synced
+    if (key === 'exposure') this.toneMappingExposure = value;
+    if (key === 'toneMappingExposure') this.exposure = value;
+    if (key === 'puddleIntensity') this.puddleReflectivity = value;
+    if (key === 'puddleReflectivity') this.puddleIntensity = value;
+
     for (const fn of this._listeners) {
       try {
         fn(key, value, this);

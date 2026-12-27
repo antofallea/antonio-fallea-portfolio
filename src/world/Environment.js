@@ -27,17 +27,20 @@ export class Environment {
       if (key === 'heightFogOpacity' && this.heightFogUniforms) {
         this.heightFogUniforms.uOpacity.value = value;
       }
+      if (key === 'rimLightIntensity' && this.rimLight) {
+        this.rimLight.intensity = value;
+      }
     });
   }
 
   setupLighting() {
-    // Low, moody stormy-night hemisphere fill so deep obsidian blacks stay rich (no milky wash!)
-    this.hemiLight = new THREE.HemisphereLight('#2a4860', '#03060a', 0.24);
+    // Low transparent storm-night hemisphere bounce — keeps obsidian blacks deep while separating form
+    this.hemiLight = new THREE.HemisphereLight('#3b6080', '#04080e', 0.28);
     this.scene.add(this.hemiLight);
 
-    // Cold moonlight directional key cutting across architecture with crisp PCFSoftShadowMap
-    this.keyLight = new THREE.DirectionalLight('#9ac7e8', 1.12);
-    this.keyLight.position.set(38, 62, 26);
+    // Three-Point Studio Key Light: crisp cold moonlight with 2K PCFSoftShadowMap
+    this.keyLight = new THREE.DirectionalLight('#b4d8f5', 1.32);
+    this.keyLight.position.set(36, 60, 28);
     this.keyLight.castShadow = this.preset.shadows;
     this.keyLight.shadow.mapSize.set(this.preset.shadowMapSize, this.preset.shadowMapSize);
     this.keyLight.shadow.camera.near = 8;
@@ -50,18 +53,19 @@ export class Environment {
     this.keyLight.shadow.normalBias = 0.025;
     this.scene.add(this.keyLight);
 
-    // Restrained warm sodium avenue rim + cool emerald/violet urban bounce for silhouette separation
-    const sodiumRim = new THREE.DirectionalLight('#ff9330', 0.42);
-    sodiumRim.position.set(-46, 20, -28);
+    // Studio Silhouette Rim Light: crisp cool-cyan backlight behind monuments & operative so edges pop cleanly
+    this.rimLight = new THREE.DirectionalLight('#60c8f8', CITADEL_CONFIG.rimLightIntensity);
+    this.rimLight.position.set(-34, 30, -48);
+    this.scene.add(this.rimLight);
+
+    // Restrained warm sodium avenue cross-rim for warm/cool sculptural contrast
+    const sodiumRim = new THREE.DirectionalLight('#ff9a3c', 0.48);
+    sodiumRim.position.set(-48, 22, 18);
     this.scene.add(sodiumRim);
 
-    const phosphorRim = new THREE.DirectionalLight('#00e670', 0.18);
-    phosphorRim.position.set(28, 12, 44);
+    const phosphorRim = new THREE.DirectionalLight('#00ee76', 0.22);
+    phosphorRim.position.set(30, 14, 42);
     this.scene.add(phosphorRim);
-
-    const violetRim = new THREE.DirectionalLight('#9d4edd', 0.16);
-    violetRim.position.set(-20, 16, -48);
-    this.scene.add(violetRim);
 
     // Distant sheet-lightning accent light
     this.lightningLight = new THREE.DirectionalLight('#b2d8ff', 0);
@@ -313,9 +317,9 @@ export class Environment {
         vec3 dir = normalize(vWorldPos);
         float h = clamp(dir.y, 0.0, 1.0);
 
-        vec3 zenith = vec3(0.005, 0.010, 0.019);
-        vec3 mid = vec3(0.014, 0.028, 0.042);
-        vec3 horizon = vec3(0.026, 0.044, 0.056);
+        vec3 zenith = vec3(0.0010, 0.0024, 0.0060);
+        vec3 mid = vec3(0.0030, 0.0065, 0.0135);
+        vec3 horizon = vec3(0.0065, 0.0115, 0.0195);
         vec3 sky = mix(horizon, mid, smoothstep(0.0, 0.28, h));
         sky = mix(sky, zenith, smoothstep(0.20, 0.82, h));
 
@@ -326,11 +330,11 @@ export class Environment {
         float clouds = cA * 0.68 + cB * 0.32;
         float cloudMask = smoothstep(0.015, 0.22, h) * (1.0 - smoothstep(0.76, 1.0, h));
 
-        // Subtle Blade Runner horizon city bounce: sodium west, emerald east, violet north
-        vec3 cityBounce = mix(vec3(0.16, 0.08, 0.03), vec3(0.01, 0.14, 0.09), 0.5 + 0.5 * dir.x);
-        cityBounce += vec3(0.10, 0.03, 0.16) * max(0.0, -dir.z) * 0.55;
-        float horizonPollution = exp(-pow(h * 5.2, 2.0));
-        sky += cityBounce * (smoothstep(0.32, 0.85, clouds) * 0.38 * cloudMask + horizonPollution * 0.42);
+        // Restrained Blade Runner midnight horizon city bounce: deep sodium west, subtle emerald east, violet north
+        vec3 cityBounce = mix(vec3(0.11, 0.048, 0.018), vec3(0.006, 0.085, 0.062), 0.5 + 0.5 * dir.x);
+        cityBounce += vec3(0.075, 0.022, 0.125) * max(0.0, -dir.z) * 0.55;
+        float horizonPollution = exp(-pow(h * 5.8, 2.0));
+        sky += cityBounce * (smoothstep(0.36, 0.86, clouds) * 0.20 * cloudMask + horizonPollution * 0.22);
 
         // Cold moonlight piercing storm cloud breaks
         vec3 moonDir = normalize(vec3(0.50, 0.60, 0.36));

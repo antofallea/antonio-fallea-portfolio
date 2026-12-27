@@ -51,7 +51,7 @@
         </div>
 
         <div class="top-actions">
-          <button class="hud-btn accent-btn" id="openDirectory" title="Open Flagship Systems [M]">
+          <button class="hud-btn accent-btn" id="openDirectory" title="Open Flagship Systems Directory">
             <span data-i18n="projectsBtn">PINNED</span>
             <em class="pill-count" id="topCount">0/7</em>
           </button>
@@ -129,10 +129,10 @@
               type="button"
               class="hud-min-btn"
               id="toggleSideHud"
-              title="Compact / Expand Radar & Controls [H]"
-              aria-label="Toggle compact HUD"
+              title="Minimize / Expand Radar & Controls [M]"
+              aria-label="Toggle radar visibility"
             >
-              [H]
+              [M]
             </button>
           </div>
           <strong id="missionText">Explore the 7 flagship monuments or warp via radar</strong>
@@ -195,6 +195,7 @@
         </div>
         <div class="term-output" id="terminalOutput" role="log" aria-live="polite"></div>
         <div class="term-quick" id="terminalQuickCmds">
+          <button type="button" data-cmd="enter meridian">enter meridian</button>
           <button type="button" data-cmd="lean verify">lean verify</button>
           <button type="button" data-cmd="nmap citadel">nmap citadel</button>
           <button type="button" data-cmd="warp meridian">warp meridian</button>
@@ -209,7 +210,7 @@
             id="terminalInput"
             autocomplete="off"
             spellcheck="false"
-            placeholder="type 'help', 'lean verify', 'nmap citadel', 'warp meridian', 'vision'..."
+            placeholder="type 'enter meridian', 'lean verify', 'nmap citadel', 'warp nexus', 'vision'..."
             aria-label="Shell command input"
           />
         </div>
@@ -433,6 +434,104 @@
           </div>
         </div>
       </dialog>
+
+      <!-- Luminous Portal Iris Transition (Zero Black Dead Frames!) -->
+      <div class="portal-iris" id="portalIris" aria-hidden="true">
+        <div class="portal-iris-ring"></div>
+        <div class="portal-iris-core"></div>
+      </div>
+
+      <!-- Dedicated 3D Pocket World ("Realm") HUD + WorldDirector Controls -->
+      <section class="realm-overlay" id="realmOverlay" aria-label="Interactive 3D Project World" hidden>
+        <!-- Realm Top Navigation Bar -->
+        <header class="realm-top-bar">
+          <button type="button" class="realm-btn realm-exit-btn" id="realmExitBtn" title="Return to ROOT_CITADEL [ESC]">
+            <em>←</em>
+            <span>CITADEL</span>
+            <kbd>ESC</kbd>
+          </button>
+
+          <div class="realm-switcher">
+            <button type="button" class="realm-nav-arrow" id="realmPrevBtn" aria-label="Previous project world" title="Previous World ([)">◀</button>
+            <div class="realm-id-pill">
+              <b id="realmTopIndex">01 / 07</b>
+              <strong id="realmTopTitle">MERIDIAN + AXIOM</strong>
+            </div>
+            <button type="button" class="realm-nav-arrow" id="realmNextBtn" aria-label="Next project world" title="Next World (])">▶</button>
+          </div>
+
+          <div class="realm-top-right">
+            <button type="button" class="realm-btn compact" id="realmLangBtn" aria-label="Switch language">EN</button>
+            <button type="button" class="realm-btn compact" id="realmQualityBtn" aria-label="Switch graphics quality">ULTRA</button>
+            <button type="button" class="realm-btn active" id="realmInfoToggle" aria-pressed="true" title="Show / Hide Narrative Panel [I]">
+              <span>INFO</span>
+              <kbd>I</kbd>
+            </button>
+          </div>
+        </header>
+
+        <!-- Synchronized Collapsible Narrative Card ([I]) -->
+        <aside class="realm-narrative-card" id="realmNarrativeCard" aria-label="Chapter narrative and metrics">
+          <p class="realm-eyebrow" id="realmNarrEyebrow"></p>
+          <div class="realm-chap-header">
+            <span class="realm-chap-tag" id="realmNarrChapTag">CHAPTER 01 / 04</span>
+          </div>
+          <h2 id="realmNarrTitle"></h2>
+          <p class="realm-narr-body" id="realmNarrBody"></p>
+
+          <div class="realm-metric-hero">
+            <span id="realmNarrMetricLabel">METRIC</span>
+            <strong id="realmNarrMetricVal">—</strong>
+          </div>
+
+          <div class="realm-signals" id="realmNarrSignals"></div>
+          <div class="realm-tags" id="realmNarrTags"></div>
+
+          <div class="realm-cli" id="realmNarrCliWrap" hidden>
+            <code id="realmNarrCliCode"></code>
+            <button type="button" class="cli-copy-btn" id="realmNarrCliCopy">COPY</button>
+          </div>
+
+          <div class="realm-links">
+            <a class="repo-button" id="realmNarrGithub" target="_blank" rel="noreferrer">
+              <span>GITHUB</span> <em>↗</em>
+            </a>
+            <a class="live-button" id="realmNarrLive" target="_blank" rel="noreferrer" hidden>
+              <span id="realmNarrLiveLabel">MCP / LIVE</span> <em>↗</em>
+            </a>
+          </div>
+        </aside>
+
+        <!-- Bottom Cinematic Director Control Bar (Play/Pause, Pace 0.5x..2x/STEP, Scrubber, Free Explore) -->
+        <footer class="realm-director-bar" id="realmDirectorBar" aria-label="Director playback controls">
+          <div class="director-row-top">
+            <div class="director-transport">
+              <button type="button" class="dir-ctrl-btn play-btn" id="realmPlayBtn" title="Play / Pause [SPACE]" aria-label="Play or Pause">
+                <span>❚❚</span>
+              </button>
+              <button type="button" class="dir-ctrl-btn continue-btn" id="realmContinueBtn" hidden>
+                CONTINUE ▶
+              </button>
+              <button type="button" class="dir-ctrl-btn resume-btn" id="realmResumeBtn" hidden>
+                ↻ RESUME DIRECTOR
+              </button>
+              <button type="button" class="director-mode-badge" id="realmModeBadge" title="Toggle Free Explore / Guided Director [F]">
+                GUIDED DIRECTOR [F]
+              </button>
+            </div>
+
+            <div class="director-pace-bar" id="realmPaceBar" role="group" aria-label="Playback pace">
+              <button type="button" data-pace="0.5">0.5×</button>
+              <button type="button" data-pace="1" class="active">1×</button>
+              <button type="button" data-pace="1.5">1.5×</button>
+              <button type="button" data-pace="2">2×</button>
+              <button type="button" data-pace="step">STEP</button>
+            </div>
+          </div>
+
+          <div class="realm-scrubber" id="realmScrubber" role="tablist" aria-label="World chapters"></div>
+        </footer>
+      </section>
 
       <div class="toast" id="toast" role="status" aria-live="polite"></div>
     </main>

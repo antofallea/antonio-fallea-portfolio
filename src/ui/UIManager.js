@@ -48,6 +48,7 @@ export class UIManager {
     this.coreReady = false;
     this.hudCompact = false;
     this.hoveredRadarPlace = null;
+    this.realmManager = null;
 
     this.raycaster = new THREE.Raycaster();
     this.pointerNdc = new THREE.Vector2();
@@ -343,6 +344,44 @@ export class UIManager {
       if (this.introLoader) this.introLoader.classList.add('done');
       this.setCoreReady();
     }
+  }
+
+  setRealmManager(realmManager) {
+    this.realmManager = realmManager;
+  }
+
+  enterProjectRealm(projectOrId) {
+    if (this.realmManager?.hasRealm(typeof projectOrId === 'string' ? projectOrId : projectOrId?.id)) {
+      this.realmManager.enterRealm(projectOrId);
+      return true;
+    }
+    if (projectOrId && typeof projectOrId === 'object') {
+      this.openProject(projectOrId);
+    }
+    return false;
+  }
+
+  enterWorldImmediate() {
+    if (this.introScreen && !this.introScreen.classList.contains('hidden')) {
+      this.introScreen.classList.add('hidden');
+      this.introScreen.classList.remove('exiting');
+      this.player.cameraIntroPhase = false;
+      this.player.cameraMode = 'thirdPerson';
+      document.body.classList.add('hud-revealed', 'citadel-entered');
+    }
+  }
+
+  toggleLanguage() {
+    this.lang = this.lang === 'en' ? 'it' : 'en';
+    localStorage.setItem('portfolioLang', this.lang);
+    this.audio.playClick();
+    this.applyLanguage(true);
+    this.realmManager?.refreshLanguage?.();
+  }
+
+  cycleQualityFromUI() {
+    this.audio.playClick();
+    if (this.onToggleQuality) this.onToggleQuality();
   }
 
   enterWorld() {
@@ -778,19 +817,11 @@ export class UIManager {
       }
     });
 
-    const handleLangSwitch = () => {
-      this.lang = this.lang === 'en' ? 'it' : 'en';
-      localStorage.setItem('portfolioLang', this.lang);
-      this.audio.playClick();
-      this.applyLanguage(true);
-    };
+    const handleLangSwitch = () => this.toggleLanguage();
     this.langToggle?.addEventListener('click', handleLangSwitch);
     this.popLangToggle?.addEventListener('click', handleLangSwitch);
 
-    const handleQualitySwitch = () => {
-      this.audio.playClick();
-      if (this.onToggleQuality) this.onToggleQuality();
-    };
+    const handleQualitySwitch = () => this.cycleQualityFromUI();
     this.qualityToggle?.addEventListener('click', handleQualitySwitch);
     this.popQualityToggle?.addEventListener('click', handleQualitySwitch);
 
@@ -895,7 +926,7 @@ export class UIManager {
       if (!proj) return;
       this.directoryDialog.close();
       if (btn.dataset.action === 'inspect') {
-        this.openProject(proj);
+        this.enterProjectRealm(proj);
       } else {
         this.warpToPlace(proj, false);
       }
@@ -903,12 +934,18 @@ export class UIManager {
 
     document.querySelector('#exploreTouch')?.addEventListener('click', () => this.exploreNearby());
     window.addEventListener('keydown', (e) => {
+      if (this.realmManager?.isActive()) return;
       if (e.target && ['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
       if (this.player.cameraIntroPhase) {
         if (e.code === 'Enter' && !this.enterWorldBtn.disabled) this.enterWorld();
         return;
       }
       if (e.code === 'Escape') {
+        if (this.terminal?.isOpen) {
+          e.preventDefault();
+          this.terminal.close();
+          return;
+        }
         if (this.sysPopover && !this.sysPopover.hidden) this.toggleSysPopover(false);
         return;
       }
@@ -920,13 +957,9 @@ export class UIManager {
       } else if (e.code === 'KeyV') {
         e.preventDefault();
         this.toggleVision();
-      } else if (e.code === 'KeyH') {
+      } else if (e.code === 'KeyM' || e.code === 'KeyH') {
         e.preventDefault();
         this.toggleHudCompact();
-      } else if (e.code === 'KeyM') {
-        e.preventDefault();
-        if (this.directoryDialog.open) this.directoryDialog.close();
-        else this.openDirectory();
       }
     });
 
@@ -949,7 +982,7 @@ export class UIManager {
     let totalDrag = 0;
 
     this.canvas.addEventListener('pointerdown', (e) => {
-      if (this.player.cameraIntroPhase || e.button !== 0) return;
+      if (this.realmManager?.isActive() || this.player.cameraIntroPhase || e.button !== 0) return;
       dragging = true;
       lastX = e.clientX;
       lastY = e.clientY;
@@ -958,7 +991,7 @@ export class UIManager {
     });
 
     this.canvas.addEventListener('pointermove', (e) => {
-      if (this.player.cameraIntroPhase) return;
+      if (this.realmManager?.isActive() || this.player.cameraIntroPhase) return;
 
       if (dragging) {
         const dx = e.clientX - lastX;
@@ -984,7 +1017,7 @@ export class UIManager {
       dragging = false;
       this.canvas.classList.remove('dragging');
 
-      if (!this.player.cameraIntroPhase && this.player.cameraMode === 'thirdPerson' && totalDrag < 7) {
+      if (!this.realmManager?.isActive() && !this.player.cameraIntroPhase && this.player.cameraMode === 'thirdPerson' && totalDrag < 7) {
         const hit = this.pickClickable(e.clientX, e.clientY);
         if (hit && hit.object.userData.targetPlace) {
           this.handlePavilionClick(hit.object.userData.targetPlace);
@@ -1026,6 +1059,8 @@ export class UIManager {
     } else if (place.id === 'archive_vault') {
       this.audio.playDiscover();
       this.openArchiveVault();
+    } else if (place.pinned && this.realmManager?.hasRealm(place.id)) {
+      this.enterProjectRealm(place);
     } else {
       this.openProject(place);
     }
@@ -1266,6 +1301,8 @@ export class UIManager {
     } else if (this.nearbyPlace.id === 'archive_vault') {
       this.audio.playDiscover();
       this.openArchiveVault();
+    } else if (this.nearbyPlace.pinned && this.realmManager?.hasRealm(this.nearbyPlace.id)) {
+      this.enterProjectRealm(this.nearbyPlace);
     } else if (!this.projectDialog.open) {
       this.openProject(this.nearbyPlace);
     }
@@ -1323,7 +1360,7 @@ export class UIManager {
         el.innerHTML = `<span class="vtag-head"><b>${a.project.index}</b><em>${a.project.short}</em></span><small class="vtag-meta">${a.project.holoSignal || a.project.primaryLang}</small><i class="vtag-dist"></i>`;
         el.addEventListener('click', () => {
           this.audio.playClick();
-          this.openProject(a.project);
+          this.enterProjectRealm(a.project);
         });
         this.visionLabelsContainer.appendChild(el);
         this._visionLabelEls.set(a.project.id, el);
@@ -1342,10 +1379,12 @@ export class UIManager {
       }
 
       const sy = THREE.MathUtils.clamp(rawSy, 136, h - 48);
+      const halfW = Math.max(106, (el.offsetWidth || 180) * 0.5 + 14);
+      const clampedSx = THREE.MathUtils.clamp(sx, halfW, Math.max(halfW, w - halfW));
       const dist = playerPos.distanceTo(a.project.position);
       const distEl = el.querySelector('.vtag-dist');
       if (distEl) distEl.textContent = `${dist.toFixed(1)}m${a.visited ? ' · ✓' : ''}`;
-      el.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
+      el.style.transform = `translate3d(${clampedSx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
       el.style.opacity = '1';
       el.style.pointerEvents = 'auto';
     }
@@ -1391,6 +1430,9 @@ export class UIManager {
     }
     if (this.fpsReadout && this.engine) {
       this.fpsReadout.textContent = `${this.engine.fps} FPS`;
+      const st = this.engine.getStats();
+      this.fpsReadout.dataset.memGeo = String(st.geometries);
+      this.fpsReadout.dataset.memTex = String(st.textures);
     }
 
     if (this.miniPlayer) {

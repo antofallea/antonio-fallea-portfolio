@@ -533,11 +533,13 @@ export class CityBuilder {
   }
 
   async buildDistrictGates() {
+    // Positioned cleanly at ±24.5 along the grand avenues so district gateways frame each sector
+    // without obstructing the initial third-person spawn camera behind SEC-00 (z ≈ 21.5).
     const gateSpecs = [
-      { x: 0, z: -15.5, rotY: 0, title: 'SEC-01 // NORTH', sub: 'MERIDIAN LEAN 4 · NEXUS AI · CHRONOWEAVE', color: '#a855f7' },
-      { x: 0, z: 15.5, rotY: Math.PI, title: 'SEC-02 // SOUTH', sub: 'VAULTCLOUD · CYBERDECK · CITADEL', color: '#38bdf8' },
-      { x: 15.5, z: 0, rotY: -Math.PI / 2, title: 'SEC-03 // EAST', sub: 'AI INFERENCE · CLOUD & VPN', color: '#10f5a8' },
-      { x: -15.5, z: 0, rotY: Math.PI / 2, title: 'SEC-04 // WEST', sub: 'FORMAL VERIFICATION · OFFSEC KVM', color: '#f59e0b' },
+      { x: 0, z: -24.5, rotY: 0, title: 'SEC-01 // NORTH', sub: 'MERIDIAN LEAN 4 · NEXUS AI · CHRONOWEAVE', color: '#a855f7' },
+      { x: 0, z: 24.5, rotY: Math.PI, title: 'SEC-02 // SOUTH', sub: 'VAULTCLOUD · CYBERDECK · CITADEL', color: '#38bdf8' },
+      { x: 24.5, z: 0, rotY: -Math.PI / 2, title: 'SEC-03 // EAST', sub: 'AI INFERENCE · CLOUD & VPN', color: '#10f5a8' },
+      { x: -24.5, z: 0, rotY: Math.PI / 2, title: 'SEC-04 // WEST', sub: 'FORMAL VERIFICATION · OFFSEC KVM', color: '#f59e0b' },
     ];
 
     for (const g of gateSpecs) {
@@ -1475,9 +1477,9 @@ export class CityBuilder {
       const [mx, my, mz] = mistCoords[i];
       const mat = new THREE.SpriteMaterial({
         map: mistTex,
-        color: i === 2 ? '#8f5bc2' : i % 3 === 0 ? '#508e84' : '#658196',
+        color: i === 2 ? '#3a2258' : i % 3 === 0 ? '#183c3c' : '#182b3a',
         transparent: true,
-        opacity: 0.13,
+        opacity: 0.042,
         depthWrite: false,
       });
       const sp = new THREE.Sprite(mat);

@@ -34,6 +34,15 @@ export class HackerTerminal {
       if (!btn) return;
       this.audio?.playKey?.();
       this.execute(btn.dataset.cmd);
+      if (this.isOpen) this.input?.focus();
+    });
+
+    this.root.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && this.isOpen) {
+        e.preventDefault();
+        e.stopPropagation();
+        this.close();
+      }
     });
 
     this.input.addEventListener('keydown', (e) => {
@@ -88,6 +97,13 @@ export class HackerTerminal {
       'warp vaultcloud',
       'warp cyberdeck',
       'warp portfolio3d',
+      'enter meridian',
+      'enter nexus',
+      'enter chronoweave',
+      'enter ris',
+      'enter vaultcloud',
+      'enter cyberdeck',
+      'enter portfolio3d',
       'cat meridian',
       'cat nexus',
       'clear',
@@ -206,7 +222,8 @@ export class HackerTerminal {
         { text: '  lean verify                  Run live Lean 4.16.0 kernel audit on MERIDIAN (92 proofs)' },
         { text: '  nmap citadel                 Launch 3D sonar & port recon across all 7 Citadel nodes' },
         { text: '  warp <node>                  Cinematic spline flight to node (meridian, nexus, chronoweave, ...)' },
-        { text: '  cat <node>                   Print node specs & open 3D technical dossier' },
+        { text: '  enter <node>                 Portal-dive directly into a project\'s dedicated 3D World' },
+        { text: '  cat <node>                   Print node specs & open technical dossier' },
         { text: '  vision                       Toggle Netrunner 3D Shockwave Cyber-Vision [V]' },
         { text: '  whoami                       Engineer profile, UniTO OS TA & CV' },
         { text: '  clear | exit                 Clear terminal or close console' },
@@ -320,6 +337,18 @@ export class HackerTerminal {
       this.appendLine(`[WARP] Locking spline trajectory for ${target.short} [${target.position.x}, ${target.position.z}]...`, 'term-line term-accent');
       this.close();
       this.ui.warpToPlace(target, false);
+      return;
+    }
+
+    if (verb === 'enter' || verb === 'realm' || verb === 'world') {
+      const target = this.resolveProject(arg);
+      if (!target || !target.pinned) {
+        this.appendLine(`ERR: unknown flagship world "${arg}". Try: meridian, nexus, chronoweave, ris, vaultcloud, cyberdeck, portfolio3d`, 'term-line term-amber');
+        return;
+      }
+      this.appendLine(`[PORTAL] Opening dedicated 3D Realm for ${target.short}...`, 'term-line term-cyan');
+      this.close();
+      this.ui.enterProjectRealm(target);
       return;
     }
 

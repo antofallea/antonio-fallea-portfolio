@@ -228,20 +228,20 @@ export class Player {
         if (mName.includes('visor') || nName.includes('visor')) {
           node.material = this.visorMaterial;
         } else {
-          // Preserve baked normal/roughness micro-detail from soldier.glb while stripping beige camo!
+          // Preserve baked normal/roughness micro-detail from soldier.glb -> carbon-graphite + wet clearcoat
           const orig = node.material;
           this.armorMaterial = new THREE.MeshPhysicalMaterial({
-            color: '#0b1015',
-            metalness: 0.68,
-            roughness: 0.38,
+            color: '#141d26',
+            metalness: 0.72,
+            roughness: 0.34,
             normalMap: orig?.normalMap || null,
-            normalScale: orig?.normalScale ? orig.normalScale.clone() : new THREE.Vector2(1.1, 1.1),
+            normalScale: orig?.normalScale ? orig.normalScale.clone() : new THREE.Vector2(1.15, 1.15),
             aoMap: orig?.aoMap || null,
-            clearcoat: this.preset.clearcoat ? 0.82 : 0.0,
-            clearcoatRoughness: 0.16,
-            envMapIntensity: 1.15,
-            emissive: new THREE.Color('#02130c'),
-            emissiveIntensity: 0.18,
+            clearcoat: this.preset.clearcoat ? 0.78 : 0.0,
+            clearcoatRoughness: 0.14,
+            envMapIntensity: 1.35,
+            emissive: new THREE.Color('#041612'),
+            emissiveIntensity: 0.22,
           });
           node.material = this.armorMaterial;
         }
@@ -925,7 +925,7 @@ export class Player {
       return;
     }
 
-    if (this.cameraMode === 'introSwoop' || this.cameraMode === 'warp') {
+    if (this.cameraMode === 'introSwoop' || this.cameraMode === 'warp' || this.cameraMode === 'portal') {
       return;
     }
 
@@ -985,6 +985,48 @@ export class Player {
     this.camera.position.lerp(desiredCamPos, smoothing);
     this.currentLookAt.lerp(desiredLookAt, smoothing);
     this.camera.lookAt(this.currentLookAt);
+  }
+
+  // Dramatic portal dive into a monument's core before switching into its Dedicated 3D Realm
+  portalDive(place, duration = 0.55) {
+    if (!place || !place.position || CITADEL_CONFIG.reducedMotion) return Promise.resolve();
+    this.clearDestination();
+    this.keys.clear();
+    const prevMode = this.cameraMode;
+    this.cameraMode = 'portal';
+
+    const startPos = this.camera.position.clone();
+    const targetCore = place.position.clone().add(new THREE.Vector3(0, 4.0, 0));
+    const diveEnd = startPos.clone().lerp(targetCore, 0.72);
+    const startLook = this.currentLookAt.clone();
+    const baseFov = CITADEL_CONFIG.baseFov;
+    const peakFov = CITADEL_CONFIG.portalPeakFov;
+
+    return new Promise((resolve) => {
+      const st = { t: 0 };
+      gsap.to(st, {
+        t: 1,
+        duration,
+        ease: 'power3.in',
+        onUpdate: () => {
+          this.camera.position.lerpVectors(startPos, diveEnd, st.t);
+          this.currentLookAt.lerpVectors(startLook, targetCore, Math.min(1, st.t * 1.4));
+          this.camera.lookAt(this.currentLookAt);
+          this.camera.fov = baseFov + (peakFov - baseFov) * st.t;
+          this.camera.updateProjectionMatrix();
+          this.engine?.setSpeedPulse?.(st.t * 1.25);
+        },
+        onComplete: () => {
+          this.camera.fov = baseFov;
+          this.camera.updateProjectionMatrix();
+          this.engine?.setSpeedPulse?.(0);
+          // Snap back gently behind operative when returning from realm later
+          this.cameraMode = prevMode === 'intro' ? 'thirdPerson' : 'thirdPerson';
+          this.cameraIntroPhase = false;
+          resolve();
+        },
+      });
+    });
   }
 
   // Smooth orbital input helper for drag-orbit

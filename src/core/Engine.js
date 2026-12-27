@@ -72,13 +72,13 @@ const CinematicPostShader = {
     }
 
     vec3 sampleSoftBlur(vec2 uv, vec2 texel, float blurAmt) {
-      vec3 acc = texture2D(tDiffuse, uv).rgb * 0.36;
-      vec2 o1 = texel * (2.6 * blurAmt);
-      vec2 o2 = texel * (5.2 * blurAmt);
-      acc += texture2D(tDiffuse, clamp(uv + vec2(o1.x, 0.0), 0.0, 1.0)).rgb * 0.11;
-      acc += texture2D(tDiffuse, clamp(uv - vec2(o1.x, 0.0), 0.0, 1.0)).rgb * 0.11;
-      acc += texture2D(tDiffuse, clamp(uv + vec2(0.0, o1.y), 0.0, 1.0)).rgb * 0.11;
-      acc += texture2D(tDiffuse, clamp(uv - vec2(0.0, o1.y), 0.0, 1.0)).rgb * 0.11;
+      vec3 acc = texture2D(tDiffuse, uv).rgb * 0.40;
+      vec2 o1 = texel * (2.2 * blurAmt);
+      vec2 o2 = texel * (4.4 * blurAmt);
+      acc += texture2D(tDiffuse, clamp(uv + vec2(o1.x, 0.0), 0.0, 1.0)).rgb * 0.10;
+      acc += texture2D(tDiffuse, clamp(uv - vec2(o1.x, 0.0), 0.0, 1.0)).rgb * 0.10;
+      acc += texture2D(tDiffuse, clamp(uv + vec2(0.0, o1.y), 0.0, 1.0)).rgb * 0.10;
+      acc += texture2D(tDiffuse, clamp(uv - vec2(0.0, o1.y), 0.0, 1.0)).rgb * 0.10;
       acc += texture2D(tDiffuse, clamp(uv + vec2(o2.x, o2.y), 0.0, 1.0)).rgb * 0.05;
       acc += texture2D(tDiffuse, clamp(uv - vec2(o2.x, o2.y), 0.0, 1.0)).rgb * 0.05;
       acc += texture2D(tDiffuse, clamp(uv + vec2(o2.x, -o2.y), 0.0, 1.0)).rgb * 0.05;
@@ -92,64 +92,55 @@ const CinematicPostShader = {
       float dist = length(center);
       vec2 texel = 1.0 / max(uResolution, vec2(1.0));
 
-      // Controlled horizontal slice glitch during transitions / shell commands
+      // Controlled horizontal slice glitch ONLY on warps/portals/shell events
       if (uGlitch > 0.002) {
         float band = floor(uv.y * 46.0);
         float rnd = hash(vec2(band, floor(uTime * 30.0)));
-        if (rnd > 0.66) {
-          uv.x += (rnd - 0.83) * 0.048 * uGlitch;
+        if (rnd > 0.68) {
+          uv.x += (rnd - 0.84) * 0.042 * uGlitch;
         }
       }
 
-      // Edge-only subtle optical chromatic aberration (amplified during sprint/warp/glitch)
-      float edgeMask = smoothstep(0.28, 0.78, dist);
-      float caAmt = uCA * edgeMask + uSpeedPulse * 0.0055 * edgeMask + uGlitch * 0.0075;
-      vec2 caOffset = center * caAmt;
+      // Ultra-clear optics: zero CA at rest; dynamic edge CA ONLY during Sprint / Warp / Portal / Glitch
+      float edgeMask = smoothstep(0.30, 0.78, dist);
+      float caAmt = uCA * edgeMask + uSpeedPulse * 0.0052 * edgeMask + uGlitch * 0.0065;
 
       vec3 col;
       if (uFocusBlur > 0.01) {
         vec3 blurred = sampleSoftBlur(clamp(uv, 0.0, 1.0), texel, uFocusBlur);
-        float r = texture2D(tDiffuse, clamp(uv + caOffset, 0.0, 1.0)).r;
-        float b = texture2D(tDiffuse, clamp(uv - caOffset, 0.0, 1.0)).b;
-        col = mix(vec3(r, blurred.g, b), blurred, clamp(uFocusBlur * 0.75, 0.0, 0.85));
-      } else {
+        col = mix(texture2D(tDiffuse, clamp(uv, 0.0, 1.0)).rgb, blurred, clamp(uFocusBlur * 0.72, 0.0, 0.82));
+      } else if (caAmt > 0.0001) {
+        vec2 caOffset = center * caAmt;
         float r = texture2D(tDiffuse, clamp(uv + caOffset, 0.0, 1.0)).r;
         float g = texture2D(tDiffuse, clamp(uv, 0.0, 1.0)).g;
         float b = texture2D(tDiffuse, clamp(uv - caOffset, 0.0, 1.0)).b;
         col = vec3(r, g, b);
+      } else {
+        col = texture2D(tDiffuse, clamp(uv, 0.0, 1.0)).rgb;
       }
 
-      // Subtle radial speed-streaks along viewport perimeter during Sprint or Warp flight
+      // Subtle aerodynamic radial speed streaks during Sprint, Warp or Portal dive
       if (uSpeedPulse > 0.01) {
         vec2 dir = normalize(center + vec2(1e-5));
-        vec3 s1 = texture2D(tDiffuse, clamp(uv - dir * 0.012 * uSpeedPulse, 0.0, 1.0)).rgb;
-        vec3 s2 = texture2D(tDiffuse, clamp(uv - dir * 0.025 * uSpeedPulse, 0.0, 1.0)).rgb;
-        col = mix(col, (col + s1 * 0.7 + s2 * 0.45) / 2.15, edgeMask * uSpeedPulse * 0.65);
+        vec3 s1 = texture2D(tDiffuse, clamp(uv - dir * 0.010 * uSpeedPulse, 0.0, 1.0)).rgb;
+        vec3 s2 = texture2D(tDiffuse, clamp(uv - dir * 0.022 * uSpeedPulse, 0.0, 1.0)).rgb;
+        col = mix(col, (col + s1 * 0.65 + s2 * 0.40) / 2.05, edgeMask * uSpeedPulse * 0.58);
 
-        // Peripheral aerodynamic speed-lines
         float angle = atan(center.y, center.x);
         float streakNoise = sin(angle * 48.0 + uTime * 22.0) * sin(angle * 23.0 - uTime * 15.0);
-        float streakLine = smoothstep(0.72, 0.98, streakNoise) * smoothstep(0.36, 0.76, dist);
-        col += vec3(0.35, 0.92, 0.85) * streakLine * uSpeedPulse * 0.14;
+        float streakLine = smoothstep(0.75, 0.98, streakNoise) * smoothstep(0.38, 0.78, dist);
+        col += vec3(0.30, 0.90, 0.85) * streakLine * uSpeedPulse * 0.12;
       }
 
-      // Subtle horizontal anamorphic glint ONLY on very bright HDR specular peaks
-      vec3 streakL = texture2D(tDiffuse, clamp(uv - vec2(texel.x * 6.0, 0.0), 0.0, 1.0)).rgb;
-      vec3 streakR = texture2D(tDiffuse, clamp(uv + vec2(texel.x * 6.0, 0.0), 0.0, 1.0)).rgb;
-      vec3 hiStreak = max(vec3(0.0), (streakL + streakR) * 0.5 - vec3(1.15));
-      col += hiStreak * vec3(0.24, 0.68, 0.78) * 0.22;
-
-      // Photorealistic cyber-noir S-curve color grading (crushes milky blacks, keeps crisp neon highlights)
+      // Subtle clean micro-contrast & optical clarity (no muddy desaturation or green haze!)
       float luma = lumaOf(col);
-      vec3 shadowTint = vec3(0.92, 1.00, 1.04);
-      vec3 highTint = vec3(1.03, 1.00, 0.96);
-      col *= mix(shadowTint, highTint, smoothstep(0.12, 0.72, luma));
-      // Gentle S-curve contrast without lifting darks
+      vec3 shadowTint = vec3(0.96, 1.00, 1.03);
+      vec3 highTint = vec3(1.02, 1.00, 0.98);
+      col *= mix(shadowTint, highTint, smoothstep(0.14, 0.76, luma));
       vec3 sCurve = col * col * (3.0 - 2.0 * clamp(col, 0.0, 1.0));
-      col = mix(col, max(sCurve, col * 0.92), 0.22);
-      col = max(col - 0.004, 0.0);
+      col = mix(col, max(sCurve, col * 0.94), 0.14);
 
-      // NETRUNNER CYBER-VISION with 3D Spherical Expanding Shockwave (world-space depth reconstruction)
+      // NETRUNNER CYBER-VISION with 3D Spherical Expanding Shockwave
       float visionMask = uVision;
       float waveRing = 0.0;
       vec3 worldPos = vec3(0.0);
@@ -173,7 +164,7 @@ const CinematicPostShader = {
       }
 
       if (visionMask > 0.002 || waveRing > 0.005) {
-        vec2 px = texel * 1.4;
+        vec2 px = texel * 1.35;
         float tl = lumaOf(texture2D(tDiffuse, clamp(uv + vec2(-px.x,  px.y), 0.0, 1.0)).rgb);
         float tm = lumaOf(texture2D(tDiffuse, clamp(uv + vec2( 0.0,   px.y), 0.0, 1.0)).rgb);
         float tr = lumaOf(texture2D(tDiffuse, clamp(uv + vec2( px.x,  px.y), 0.0, 1.0)).rgb);
@@ -187,7 +178,6 @@ const CinematicPostShader = {
         float gy = -tl - 2.0 * tm - tr + bl + 2.0 * bm + br;
         float edge = clamp(sqrt(gx * gx + gy * gy) * 3.1, 0.0, 1.0);
 
-        // World-space architectural data-flow grid lines projected onto geometry
         float dataGrid = 0.0;
         if (validWorld) {
           vec3 g = abs(fract(worldPos * 0.35 - 0.5) - 0.5) / 0.045;
@@ -198,26 +188,30 @@ const CinematicPostShader = {
 
         float sweepY = fract(uTime * 0.22);
         float sweepBand = exp(-pow((uv.y - sweepY) * 20.0, 2.0));
-        vec3 baseCyber = vec3(0.015, 0.095, 0.11) * (0.35 + luma * 1.45) + col * 0.24;
+        vec3 baseCyber = vec3(0.015, 0.095, 0.11) * (0.35 + luma * 1.45) + col * 0.26;
         vec3 edgeColor = mix(vec3(0.0, 0.96, 0.83), vec3(0.0, 1.0, 0.55), sweepBand);
-        vec3 visionCol = baseCyber + edgeColor * edge * (1.05 + sweepBand * 0.55);
-        visionCol += vec3(0.0, 0.96, 0.83) * (dataGrid * 0.55 + sweepBand * 0.09);
+        vec3 visionCol = baseCyber + edgeColor * edge * (1.05 + sweepBand * 0.52);
+        visionCol += vec3(0.0, 0.96, 0.83) * (dataGrid * 0.52 + sweepBand * 0.08);
+        // Subtle scanlines ONLY inside Netrunner Vision
+        float vScan = 0.975 + 0.025 * sin(uv.y * uResolution.y * 1.5);
+        visionCol *= vScan;
 
         col = mix(col, visionCol, visionMask);
 
-        // Glowing 3D spherical scan-wave frontier
         if (waveRing > 0.005) {
           vec3 waveTint = mix(vec3(0.0, 0.96, 0.83), vec3(0.66, 0.33, 0.97), 0.3);
           col += waveTint * waveRing * (1.25 + edge * 1.1);
         }
       }
 
-      // Micro animated 35mm nocturnal film grain (~2%)
-      float grain = (hash(uv * 1024.0 + fract(uTime * 2.3)) - 0.5) * (uFilmGrain + uGlitch * 0.04);
-      col += grain;
+      // Ultra-clean micro grain (imperceptible unless glitching)
+      if (uFilmGrain > 0.0005 || uGlitch > 0.002) {
+        float grain = (hash(uv * 1024.0 + fract(uTime * 2.3)) - 0.5) * (uFilmGrain + uGlitch * 0.035);
+        col += grain;
+      }
 
-      // Optical lens vignette
-      float vig = smoothstep(0.95, 0.26, dist);
+      // Soft optical lens vignette (never darkens edges harshly)
+      float vig = smoothstep(1.02, 0.34, dist);
       col *= mix(1.0 - uVignette, 1.0, vig);
 
       gl_FragColor = vec4(max(col, 0.0), 1.0);
@@ -241,8 +235,9 @@ export class Engine {
     this._rafId = null;
     this._paused = false;
 
+    // Citadel primary scene & camera
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color('#02060b');
+    this.scene.background = new THREE.Color('#04080f');
     this.scene.fog = new THREE.FogExp2(CITADEL_CONFIG.fogColor, CITADEL_CONFIG.fogDensity);
 
     this.camera = new THREE.PerspectiveCamera(
@@ -252,6 +247,10 @@ export class Engine {
       300
     );
 
+    // Active render targets (swapped seamlessly by RealmManager without creating a 2nd WebGLRenderer!)
+    this.activeScene = this.scene;
+    this.activeCamera = this.camera;
+
     this.renderer = new THREE.WebGLRenderer({
       canvas,
       antialias: true,
@@ -259,6 +258,7 @@ export class Engine {
     });
 
     this.composer = null;
+    this.renderPass = null;
     this.bloomPass = null;
     this.filmPass = null;
     this.renderTarget = null;
@@ -278,17 +278,42 @@ export class Engine {
     window.addEventListener('resize', this._onResize);
     document.addEventListener('visibilitychange', this._onVisibility);
 
-    // Live-tuning config subscription
     this._unsubConfig = CITADEL_CONFIG.onChange((key, value) => {
       this.applyConfigValue(key, value);
     });
   }
 
+  // Swap the active rendered scene/camera cleanly (used by RealmManager to run all 7 Realms in ONE WebGL2 context!)
+  setActiveScene(scene, camera) {
+    this.activeScene = scene || this.scene;
+    this.activeCamera = camera || this.camera;
+
+    // Ensure realm scenes also receive our studio PMREM environment map for crisp metallic reflections
+    if (this.envRT && !this.activeScene.environment) {
+      this.activeScene.environment = this.envRT.texture;
+    }
+    if ('environmentIntensity' in this.activeScene) {
+      this.activeScene.environmentIntensity = this.preset.envIntensity;
+    }
+
+    if (this.renderPass) {
+      this.renderPass.scene = this.activeScene;
+      this.renderPass.camera = this.activeCamera;
+    }
+
+    // Keep aspect synced immediately
+    if (this.activeCamera.isPerspectiveCamera) {
+      this.activeCamera.aspect = window.innerWidth / window.innerHeight;
+      this.activeCamera.updateProjectionMatrix();
+    }
+  }
+
   applyConfigValue(key, value) {
-    if (key === 'toneMappingExposure') {
+    if (key === 'toneMappingExposure' || key === 'exposure') {
       this.renderer.toneMappingExposure = value;
-    } else if (key === 'envIntensity' && 'environmentIntensity' in this.scene) {
+    } else if (key === 'envIntensity' && 'environmentIntensity' in this.activeScene) {
       this.scene.environmentIntensity = value;
+      this.activeScene.environmentIntensity = value;
     } else if (key === 'fogDensity' && this.scene.fog) {
       this.scene.fog.density = value;
     } else if (key === 'fogColor' && this.scene.fog) {
@@ -323,8 +348,7 @@ export class Engine {
   }
 
   setupEnvironmentMap() {
-    // Procedural nocturnal cyber-noir PMREM IBL (replaces bright white RoomEnvironment!)
-    // Deep storm-indigo sky, emerald/cyan/amber/violet city horizon bounces, obsidian ground.
+    // High-contrast studio cyber-noir PMREM IBL: crisp cool/warm specular catchlights, deep transparent obsidian base
     if (this.envRT) {
       this.envRT.dispose();
       this.envRT = null;
@@ -334,9 +358,8 @@ export class Engine {
     pmrem.compileEquirectangularShader();
 
     const envScene = new THREE.Scene();
-    envScene.background = new THREE.Color('#040810');
+    envScene.background = new THREE.Color('#040912');
 
-    // Dome gradient with dark storm zenith and cool slate-teal atmospheric horizon
     const domeGeo = new THREE.SphereGeometry(28, 32, 18);
     const domeMat = new THREE.ShaderMaterial({
       side: THREE.BackSide,
@@ -351,33 +374,35 @@ export class Engine {
         varying vec3 vDir;
         void main() {
           float y = vDir.y;
-          vec3 ground = vec3(0.008, 0.014, 0.020);
-          vec3 horizon = vec3(0.05, 0.09, 0.13);
-          vec3 zenith = vec3(0.015, 0.030, 0.055);
+          vec3 ground = vec3(0.010, 0.018, 0.026);
+          vec3 horizon = vec3(0.06, 0.11, 0.16);
+          vec3 zenith = vec3(0.018, 0.036, 0.068);
           vec3 col = y < 0.0
-            ? mix(horizon * 0.5, ground, clamp(-y * 3.0, 0.0, 1.0))
-            : mix(horizon, zenith, pow(clamp(y, 0.0, 1.0), 0.65));
+            ? mix(horizon * 0.48, ground, clamp(-y * 3.0, 0.0, 1.0))
+            : mix(horizon, zenith, pow(clamp(y, 0.0, 1.0), 0.62));
 
-          // Directional skyline neon reflections baked into IBL for crisp wet speculars
-          float eastGlow = pow(max(dot(vDir, normalize(vec3(0.85, 0.15, -0.35))), 0.0), 6.0);
-          float northGlow = pow(max(dot(vDir, normalize(vec3(-0.35, 0.22, -0.90))), 0.0), 7.0);
-          float westGlow = pow(max(dot(vDir, normalize(vec3(-0.85, 0.16, 0.35))), 0.0), 6.0);
-          float southGlow = pow(max(dot(vDir, normalize(vec3(0.35, 0.18, 0.88))), 0.0), 7.0);
-          float moonGlint = pow(max(dot(vDir, normalize(vec3(0.45, 0.68, 0.35))), 0.0), 28.0);
+          // Crisp architectural studio skybox catchlights (cool key + warm amber rim + cyber accents)
+          float keyGlint = pow(max(dot(vDir, normalize(vec3(0.45, 0.72, 0.38))), 0.0), 22.0);
+          float rimGlint = pow(max(dot(vDir, normalize(vec3(-0.62, 0.44, -0.58))), 0.0), 14.0);
+          float eastGlow = pow(max(dot(vDir, normalize(vec3(0.86, 0.18, -0.32))), 0.0), 8.0);
+          float northGlow = pow(max(dot(vDir, normalize(vec3(-0.32, 0.24, -0.90))), 0.0), 8.0);
+          float westGlow = pow(max(dot(vDir, normalize(vec3(-0.86, 0.18, 0.35))), 0.0), 8.0);
+          float southGlow = pow(max(dot(vDir, normalize(vec3(0.35, 0.20, 0.88))), 0.0), 8.0);
 
-          col += vec3(0.0, 0.65, 0.34) * eastGlow * 0.65;    // Emerald NEXUS/ChronoWeave bounce
-          col += vec3(0.48, 0.22, 0.85) * northGlow * 0.62;  // Violet MERIDIAN bounce
-          col += vec3(0.85, 0.45, 0.10) * westGlow * 0.58;   // Sodium amber avenue bounce
-          col += vec3(0.12, 0.56, 0.82) * southGlow * 0.52;  // Sky cyan VaultCloud bounce
-          col += vec3(0.55, 0.72, 0.90) * moonGlint * 1.15;  // Moonlight specular glint
+          col += vec3(0.75, 0.88, 1.0) * keyGlint * 1.45;    // Crisp overhead moonlight softbox
+          col += vec3(0.38, 0.78, 0.98) * rimGlint * 0.95;   // Cool architectural rim
+          col += vec3(0.0, 0.65, 0.38) * eastGlow * 0.65;
+          col += vec3(0.50, 0.24, 0.90) * northGlow * 0.65;
+          col += vec3(0.95, 0.52, 0.14) * westGlow * 0.62;
+          col += vec3(0.14, 0.62, 0.90) * southGlow * 0.58;
           gl_FragColor = vec4(col, 1.0);
         }
       `,
     });
     envScene.add(new THREE.Mesh(domeGeo, domeMat));
 
-    // Crisp slim emissive accent strips to give metallic edges realistic specular catchlights
-    const addStrip = (color, pos, scale, rotY = 0) => {
+    // Sharp slim studio reflector cards for razor-clean metallic edge highlights
+    const addCard = (color, pos, scale, rotY = 0) => {
       const m = new THREE.Mesh(
         new THREE.BoxGeometry(scale[0], scale[1], scale[2]),
         new THREE.MeshBasicMaterial({ color })
@@ -386,13 +411,13 @@ export class Engine {
       m.rotation.y = rotY;
       envScene.add(m);
     };
-    addStrip('#00ff88', [14, 3.5, -8], [0.4, 5.5, 4.5], 0.3);
-    addStrip('#a855f7', [-6, 5.0, -15], [5.5, 4.2, 0.4], 0.0);
-    addStrip('#ff9e38', [-15, 2.8, 6], [0.4, 3.8, 5.2], -0.2);
-    addStrip('#38bdf8', [11, 3.2, 12], [4.2, 3.4, 0.4], -0.5);
-    addStrip('#8dc4e8', [7, 13, 6], [4.0, 0.5, 4.0], 0.0);
+    addCard('#e6f4ff', [8, 15, 7], [6.5, 0.4, 6.5], 0.0);
+    addCard('#00ff88', [15, 4.0, -8], [0.4, 6.0, 4.5], 0.3);
+    addCard('#a855f7', [-6, 5.2, -15], [5.8, 4.4, 0.4], 0.0);
+    addCard('#ffa040', [-15, 3.2, 6], [0.4, 4.2, 5.4], -0.2);
+    addCard('#38bdf8', [11, 3.8, 12], [4.6, 3.8, 0.4], -0.5);
 
-    this.envRT = pmrem.fromScene(envScene, 0.035);
+    this.envRT = pmrem.fromScene(envScene, 0.032);
     this.scene.environment = this.envRT.texture;
     if ('environmentIntensity' in this.scene) {
       this.scene.environmentIntensity = this.preset.envIntensity;
@@ -425,6 +450,7 @@ export class Engine {
       this.depthTarget.dispose();
       this.depthTarget = null;
     }
+    this.renderPass = null;
     this.filmPass = null;
   }
 
@@ -436,13 +462,11 @@ export class Engine {
     const rtWidth = Math.max(1, Math.floor(window.innerWidth * dpr));
     const rtHeight = Math.max(1, Math.floor(window.innerHeight * dpr));
 
-    // WebGL2 MSAA HalfFloat target preserves true HDR values (> 1.15) for selective bloom
     this.renderTarget = new THREE.WebGLRenderTarget(rtWidth, rtHeight, {
       type: THREE.HalfFloatType,
       samples: this.renderer.capabilities.isWebGL2 ? this.preset.msaaSamples : 0,
     });
 
-    // Lightweight half-res non-MSAA depth target rendered ONLY during Netrunner Vision shockwave
     const dw = Math.max(1, Math.floor(window.innerWidth * 0.5));
     const dh = Math.max(1, Math.floor(window.innerHeight * 0.5));
     const depthTex = new THREE.DepthTexture(dw, dh);
@@ -457,9 +481,10 @@ export class Engine {
     this.depthTarget.depthTexture = depthTex;
 
     this.composer = new EffectComposer(this.renderer, this.renderTarget);
-    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.renderPass = new RenderPass(this.activeScene, this.activeCamera);
+    this.composer.addPass(this.renderPass);
 
-    // Selective HDR Bloom: high threshold >= 1.18 ensures only true HDR LEDs/cores/conduits glow
+    // Surgical HDR Bloom (threshold >= 1.32 -> zero white wash on architectural surfaces)
     this.bloomPass = new UnrealBloomPass(
       new THREE.Vector2(window.innerWidth, window.innerHeight),
       this.preset.bloomStrength,
@@ -478,7 +503,6 @@ export class Engine {
     this.filmPass.uniforms.uVision.value = this.netrunnerVision ? 1.0 : 0.0;
     this.composer.addPass(this.filmPass);
 
-    // OutputPass applies AgX tone mapping + sRGB conversion after bloom & grading
     this.composer.addPass(new OutputPass());
   }
 
@@ -488,6 +512,7 @@ export class Engine {
     this.preset = QUALITY_PRESETS[tier];
     this.highQuality = tier !== 'eco';
 
+    CITADEL_CONFIG.exposure = this.preset.exposure;
     CITADEL_CONFIG.toneMappingExposure = this.preset.exposure;
     CITADEL_CONFIG.envIntensity = this.preset.envIntensity;
     CITADEL_CONFIG.bloomStrength = this.preset.bloomStrength;
@@ -503,6 +528,9 @@ export class Engine {
 
     if ('environmentIntensity' in this.scene) {
       this.scene.environmentIntensity = this.preset.envIntensity;
+    }
+    if ('environmentIntensity' in this.activeScene) {
+      this.activeScene.environmentIntensity = this.preset.envIntensity;
     }
 
     this.setupPostProcessing();
@@ -524,7 +552,7 @@ export class Engine {
     this.onQualityChange.push(cb);
   }
 
-  triggerGlitch(intensity = 0.75, duration = 0.34) {
+  triggerGlitch(intensity = 0.65, duration = 0.30) {
     if (!this.filmPass || CITADEL_CONFIG.reducedMotion) return;
     gsap.killTweensOf(this.filmPass.uniforms.uGlitch);
     this.filmPass.uniforms.uGlitch.value = intensity;
@@ -541,11 +569,11 @@ export class Engine {
     this.filmPass.uniforms.uSpeedPulse.value = THREE.MathUtils.lerp(
       this.filmPass.uniforms.uSpeedPulse.value,
       target,
-      0.16
+      0.18
     );
   }
 
-  setFocusBlur(amount, duration = 0.45) {
+  setFocusBlur(amount, duration = 0.42) {
     if (!this.filmPass) return;
     const clamped = CITADEL_CONFIG.reducedMotion ? 0 : THREE.MathUtils.clamp(amount, 0, 1);
     gsap.killTweensOf(this.filmPass.uniforms.uFocusBlur);
@@ -574,14 +602,13 @@ export class Engine {
     }
 
     const dur = CITADEL_CONFIG.reducedMotion ? 0.28 : CITADEL_CONFIG.visionWaveDuration;
-    this.triggerGlitch(0.68, 0.3);
+    this.triggerGlitch(0.62, 0.28);
 
     gsap.killTweensOf(u.uWaveRadius);
     gsap.killTweensOf(u.uWaveActive);
     gsap.killTweensOf(u.uVision);
 
     if (next) {
-      // Expanding 3D spherical scan shockwave from player position outward across the entire citadel
       this._visionWaveActive = true;
       u.uWaveRadius.value = 0.5;
       u.uWaveActive.value = 1.0;
@@ -603,7 +630,6 @@ export class Engine {
         ease: 'power2.in',
       });
     } else {
-      // Retracting spherical wave dissolving cleanly back into photorealistic AgX Noir
       this._visionWaveActive = true;
       u.uWaveRadius.value = 125;
       u.uWaveActive.value = 0.85;
@@ -645,6 +671,10 @@ export class Engine {
     const h = window.innerHeight;
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    if (this.activeCamera && this.activeCamera !== this.camera && this.activeCamera.isPerspectiveCamera) {
+      this.activeCamera.aspect = w / h;
+      this.activeCamera.updateProjectionMatrix();
+    }
     this.renderer.setSize(w, h);
     if (this.composer) {
       this.composer.setSize(w, h);
@@ -663,13 +693,22 @@ export class Engine {
   onVisibilityChange() {
     this._paused = document.hidden;
     if (!this._paused) {
-      // Reset clock delta so paused tabs never cause teleportation jumps
       this.clock.getDelta();
     }
   }
 
   addUpdateCallback(callback) {
     this.onUpdate.push(callback);
+  }
+
+  getStats() {
+    return {
+      fps: this.fps,
+      drawCalls: this.renderer.info.render.calls,
+      triangles: this.renderer.info.render.triangles,
+      geometries: this.renderer.info.memory.geometries,
+      textures: this.renderer.info.memory.textures,
+    };
   }
 
   dispose() {
@@ -707,26 +746,25 @@ export class Engine {
         const u = this.filmPass.uniforms;
         u.uTime.value = time;
 
-        // Render lightweight half-res depth pass ONLY when Netrunner Vision or its 3D wave is active
         const needsDepth = u.uVision.value > 0.002 || u.uWaveActive.value > 0.002 || this._visionWaveActive;
         if (needsDepth && this.depthTarget) {
-          this.camera.updateMatrixWorld();
-          u.uInvProjection.value.copy(this.camera.projectionMatrixInverse);
-          u.uCameraWorld.value.copy(this.camera.matrixWorld);
+          this.activeCamera.updateMatrixWorld();
+          u.uInvProjection.value.copy(this.activeCamera.projectionMatrixInverse);
+          u.uCameraWorld.value.copy(this.activeCamera.matrixWorld);
 
-          const prevOverride = this.scene.overrideMaterial;
+          const prevOverride = this.activeScene.overrideMaterial;
           const prevTarget = this.renderer.getRenderTarget();
-          this.scene.overrideMaterial = this.depthMaterial;
+          this.activeScene.overrideMaterial = this.depthMaterial;
           this.renderer.setRenderTarget(this.depthTarget);
           this.renderer.clear(false, true, false);
-          this.renderer.render(this.scene, this.camera);
-          this.scene.overrideMaterial = prevOverride;
+          this.renderer.render(this.activeScene, this.activeCamera);
+          this.activeScene.overrideMaterial = prevOverride;
           this.renderer.setRenderTarget(prevTarget);
         }
 
         this.composer.render();
       } else {
-        this.renderer.render(this.scene, this.camera);
+        this.renderer.render(this.activeScene, this.activeCamera);
       }
     };
     loop();

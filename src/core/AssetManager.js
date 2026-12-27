@@ -51,7 +51,7 @@ export class AssetManager {
     this.initMaterials();
 
     this._unsubConfig = CITADEL_CONFIG.onChange((key, value) => {
-      if (key === 'puddleReflectivity') this.wetUniforms.uPuddleRefl.value = value;
+      if (key === 'puddleReflectivity' || key === 'puddleIntensity') this.wetUniforms.uPuddleRefl.value = value;
       if (key === 'rippleStrength') this.wetUniforms.uRippleStrength.value = value;
       if (key === 'rainIntensity') this.wetUniforms.uRainIntensity.value = value;
     });
@@ -85,7 +85,7 @@ export class AssetManager {
     const texture = this.textureLoader.load(asset);
     texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
     texture.repeat.set(repeatX, repeatY);
-    texture.anisotropy = Math.min(this.renderer.capabilities.getMaxAnisotropy(), 8);
+    texture.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
     if (isColor) texture.colorSpace = THREE.SRGBColorSpace;
     return texture;
   }
@@ -273,9 +273,9 @@ export class AssetManager {
           float pField = pNoiseLarge * 0.72 + pNoiseDetail * 0.28 + uPuddleBias;
           float puddleMask = smoothstep(0.47, 0.61, pField);
 
-          // Darken wet tarmac albedo realistically inside mirror puddles
-          diffuseColor.rgb *= mix(0.76, 0.24, puddleMask);
-          roughnessFactor = mix(0.72, 0.042, puddleMask);`
+          // Darken wet tarmac albedo realistically inside mirror puddles (0.68 damp porous vs 0.03 mirror puddle)
+          diffuseColor.rgb *= mix(0.76, 0.22, puddleMask);
+          roughnessFactor = mix(0.68, 0.03, puddleMask);`
         )
         .replace(
           '#include <normal_fragment_maps>',
@@ -386,9 +386,11 @@ export class AssetManager {
           float pRet = fract(vUv.y * 1.8 + uTime * spd * 0.55);
           float ack = exp(-pow((pRet - 0.5) * 18.0, 2.0)) * (0.28 + uVisited * 0.85);
 
-          float baseLine = 0.24 + uVisited * 0.38 + uBoost * 0.65;
-          float energy = baseLine + (pulse1 + pulse2 + ack) * (1.25 + uVisited * 0.45 + uBoost * 1.1);
-          vec3 col = uColor * energy + vec3(0.85, 1.0, 0.96) * (pulse1 * (0.45 + uBoost * 0.55));
+          float baseLine = 0.22 + uVisited * 0.42 + uBoost * 0.65;
+          float energy = baseLine + (pulse1 + pulse2 + ack) * (1.25 + uVisited * 0.5 + uBoost * 1.1);
+          // Inspected conduits shift toward luminous golden-emerald resonance
+          vec3 activeColor = mix(uColor, mix(vec3(0.0, 1.0, 0.45), vec3(1.0, 0.72, 0.16), 0.42), uVisited * 0.62);
+          vec3 col = activeColor * energy + vec3(0.9, 1.0, 0.96) * (pulse1 * (0.45 + uBoost * 0.55));
           float endFade = smoothstep(0.0, 0.06, vUv.y) * smoothstep(1.0, 0.94, vUv.y);
           float alpha = core * endFade * clamp(0.42 + (pulse1 + pulse2 + ack) * 0.55 + uVisited * 0.22 + uBoost * 0.35, 0.0, 1.0);
           gl_FragColor = vec4(col, alpha);
@@ -572,6 +574,9 @@ export class AssetManager {
         node.material = wetMetalTrunkMat;
       } else if (node.name === 'PlanterBase' || node.name === 'Soil') {
         node.material = this.materials.darkSteel;
+      } else if (node.name === 'PlanterRim') {
+        // Remove washed-out white-green glow from planter rim; replace with dark brushed titanium
+        node.material = this.materials.brushedTitanium;
       }
     });
 
@@ -637,7 +642,7 @@ export class AssetManager {
 
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = Math.min(this.renderer.capabilities.getMaxAnisotropy(), 8);
+    tex.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
 
     const mat = new THREE.ShaderMaterial({
       transparent: true,
@@ -715,7 +720,7 @@ export class AssetManager {
 
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = Math.min(this.renderer.capabilities.getMaxAnisotropy(), 8);
+    tex.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
 
     const mat = new THREE.ShaderMaterial({
       transparent: true,
@@ -812,7 +817,7 @@ export class AssetManager {
     t.colorSpace = THREE.SRGBColorSpace;
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.repeat.set(repeat, repeat);
-    t.anisotropy = Math.min(this.renderer.capabilities.getMaxAnisotropy(), 8);
+    t.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
     return t;
   }
 
@@ -911,7 +916,7 @@ export class AssetManager {
 
     const t = new THREE.CanvasTexture(c);
     t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = Math.min(this.renderer.capabilities.getMaxAnisotropy(), 8);
+    t.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
     return t;
   }
 
@@ -943,7 +948,7 @@ export class AssetManager {
 
     const t = new THREE.CanvasTexture(c);
     t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = Math.min(this.renderer.capabilities.getMaxAnisotropy(), 8);
+    t.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
     return t;
   }
 
@@ -1193,29 +1198,40 @@ export class AssetManager {
     // 3. Calibrate IBL response so obsidian/titanium surfaces hold deep wet contrast
     mat.envMapIntensity = 0.92;
 
-    // 4. Selective HDR Emissive Calibration:
-    //    Regrade pink/magenta into cohesive cyber-noir emerald/cyan/amber & push true LEDs above 1.8 for bloom
+    // 4. Surgical Selective HDR Emissive Calibration:
+    //    Keep AgX toneMapped = true so neon veins stay richly saturated (NEVER flat blinding white blowout!)
+    //    and restrain large architectural glow ribs/veins so bloom stays razor-sharp.
     if (mat.emissive && mat.emissive.r + mat.emissive.g + mat.emissive.b > 0.05) {
       const hsl = {};
       mat.emissive.getHSL(hsl);
+      const isLargeArchGlow =
+        url.includes('arch_gate') ||
+        url.includes('hq_monolith') ||
+        url.includes('info_pavilion') ||
+        /GateVein|GateBeamGlow|RibGlow|HQ_Ring|Plinth_Glow|Roof_/.test(meshName);
+
       if (hsl.h > 0.78 || hsl.h < 0.04) {
         // Pink/magenta accents -> crisp phosphor emerald
-        mat.emissive.set('#00ff66');
-        if (mat.color) mat.color.set('#00ff66');
-        mat.emissiveIntensity = 2.2;
+        mat.emissive.set('#00f574');
+        if (mat.color) mat.color.set('#00e66c');
+        mat.emissiveIntensity = isLargeArchGlow ? 1.35 : 1.72;
       } else if (hsl.h >= 0.48 && hsl.h <= 0.62) {
-        // Cyan accents
-        mat.emissive.set('#00f5d4');
-        if (mat.color) mat.color.set('#00f5d4');
-        mat.emissiveIntensity = 2.1;
+        // Cyan accents -> jewel-crisp cyan without white core wash
+        mat.emissive.set('#00dfcc');
+        if (mat.color) mat.color.set('#00d4c4');
+        mat.emissiveIntensity = isLargeArchGlow ? 1.32 : 1.68;
       } else if (matName === 'Mat_WhiteLight') {
-        // Streetlamp LEDs -> warm sodium-white HDR glow
+        // Streetlamp LEDs -> crisp warm sodium-white HDR glow
         mat.emissive.set('#ffcf8a');
-        mat.emissiveIntensity = 2.4;
+        mat.emissiveIntensity = 1.85;
+      } else if (matName === 'Mat_Sec_ffb84d' || matName === 'Mat_WarmLight') {
+        mat.emissive.set('#f59e0b');
+        if (mat.color) mat.color.set('#f59e0b');
+        mat.emissiveIntensity = isLargeArchGlow ? 1.36 : 1.65;
       } else {
-        mat.emissiveIntensity = Math.max(mat.emissiveIntensity || 1.4, 2.0);
+        mat.emissiveIntensity = isLargeArchGlow ? 1.35 : Math.min(Math.max(mat.emissiveIntensity || 1.4, 1.55), 1.85);
       }
-      mat.toneMapped = false;
+      mat.toneMapped = true;
     }
     return mat;
   }
