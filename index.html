@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
     <meta
       name="description"
       content="Antonio Fallea — ROOT_CITADEL Interactive 3D Engineering Portfolio. Explore 7 flagship open-source systems: MERIDIAN + AXIOM (12 exact engines & 92 Lean 4 proofs), NEXUS AI, ChronoWeave MCP, Relational Identity Structure, VaultCloud WireGuard VPN, CyberDeck KVM Kali Lab, and ROOT_CITADEL WebGL."
@@ -13,17 +13,18 @@
       content="Interactive third-person 3D cyber-noir WebGL showcase of Antonio Fallea's 7 flagship open-source systems, featuring MERIDIAN + AXIOM (Lean 4), Netrunner Cyber-Vision, and an interactive hacker shell."
     />
     <meta property="og:image" content="./renders/render_hero_citadel.png" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%23071217'/%3E%3Cpath fill='%237df5c7' d='M4 26L14 6h4l-9 20zm11-8 5-10 8 18h-5l-3-7-1 2z'/%3E%3C/svg%3E" />
     <title>Antonio Fallea — ROOT_CITADEL 3D Cyber-Noir Portfolio</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap"
+      media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
   </head>
   <body>
     <main id="app">
-      <canvas id="world" aria-label="Antonio Fallea's explorable 3D portfolio metropolis"></canvas>
+      <canvas id="world" tabindex="-1" aria-label="Antonio Fallea's explorable 3D portfolio metropolis"></canvas>
 
       <!-- Floating 3D-Projected Netrunner Vision Telemetry Labels -->
       <div class="vision-labels" id="visionLabels" aria-hidden="true"></div>
@@ -125,6 +126,7 @@
         <div class="mission-card">
           <div class="mission-card-head">
             <span class="tiny" data-i18n="missionLabel">ACTIVE DIRECTIVE</span>
+            <button type="button" id="mobileMap" aria-expanded="false" aria-controls="mapCard" data-it="Mappa" data-en="Map">Map</button>
             <button
               type="button"
               class="hud-min-btn"
@@ -184,7 +186,7 @@
       </div>
 
       <!-- Interactive In-World Hacker Shell Overlay ([T] or [>_ SHELL]) -->
-      <section class="hacker-terminal" id="hackerTerminal" aria-label="Interactive Root Shell" aria-hidden="true">
+      <section class="hacker-terminal" id="hackerTerminal" inert aria-label="Interactive Root Shell" aria-hidden="true">
         <div class="term-header">
           <div class="term-title">
             <span class="term-dot"></span>
@@ -195,7 +197,8 @@
         </div>
         <div class="term-output" id="terminalOutput" role="log" aria-live="polite"></div>
         <div class="term-quick" id="terminalQuickCmds">
-          <button type="button" data-cmd="enter meridian">enter meridian</button>
+          <button type="button" data-cmd="cat nexus">cat nexus</button>
+          <button type="button" data-cmd="enter nexus">enter nexus</button>
           <button type="button" data-cmd="lean verify">lean verify</button>
           <button type="button" data-cmd="nmap citadel">nmap citadel</button>
           <button type="button" data-cmd="warp meridian">warp meridian</button>
@@ -207,7 +210,7 @@
           <span class="term-prompt">root@citadel:~#</span>
           <input
             type="text"
-            id="terminalInput"
+            id="terminalInput" autocapitalize="off" autocorrect="off" enterkeyhint="send"
             autocomplete="off"
             spellcheck="false"
             placeholder="type 'enter meridian', 'lean verify', 'nmap citadel', 'warp nexus', 'vision'..."
@@ -235,53 +238,55 @@
         <button class="explore-touch" id="exploreTouch" aria-label="Inspect nearby monument">E</button>
       </div>
 
-      <!-- Live 3D Cinematic Boot Landing Overlay (No Blocking Static PNG!) -->
-      <section class="intro-screen" id="introScreen">
-        <div class="intro-backdrop">
-          <canvas id="bootMatrix" class="boot-matrix" aria-hidden="true"></canvas>
+      <section class="intro-screen" id="introScreen" aria-labelledby="introName">
+        <div class="intro-backdrop" aria-hidden="true">
+          <div class="intro-photo"></div>
           <div class="intro-vignette"></div>
         </div>
+        <header class="intro-nav">
+          <span class="intro-brand">
+            <svg width="30" height="25" viewBox="0 0 32 32" fill="currentColor" aria-hidden="true">
+              <path d="M4 26L14 6h4l-9 20zm11-8 5-10 8 18h-5l-3-7-1 2z"/>
+            </svg>
+            ROOT_CITADEL
+          </span>
+          <button id="introProfile" data-it="Profilo" data-en="Profile">Profile</button>
+          <button id="introLang" aria-label="Italiano">IT</button>
+        </header>
         <div class="intro-content">
-          <div class="boot-console" id="bootConsole" aria-hidden="true">
-            <div class="boot-line" data-boot-line="0"><span class="boot-ok">[OK]</span> engine: citadel_webgl2_v5 // AgX_HDR + nocturnal_PMREM + procedural_wet_puddles + 3D_vision_wave</div>
-            <div class="boot-line" data-boot-line="1"><span class="boot-ok">[OK]</span> flagship: meridian + axiom [12 engines · 92 lean 4 proofs · mcts · 17-tool mcp · indexed 4x]</div>
-            <div class="boot-line" data-boot-line="2"><span class="boot-ok">[OK]</span> mounted: 7 flagship repositories @antofallea <span class="boot-dim">· [T] root shell · [V] cyber-vision</span></div>
+          <p class="intro-kicker" data-it="Sviluppatore full stack" data-en="Full-stack developer">Full-stack developer</p>
+          <h1 id="introName">Antonio<br />Fallea<span aria-hidden="true">.</span></h1>
+          <p class="intro-lead" data-it="Progetto sistemi open source per l’intelligenza artificiale, la ricerca e il cloud."
+            data-en="I build open-source systems for AI, research and the cloud.">I build open-source systems for AI, research and the cloud.</p>
+        </div>
+        <div class="intro-bottom">
+          <div class="intro-actions" id="introActions">
+            <button id="enterWorld" class="primary-cta" disabled>
+              <span data-it="Esplora la città" data-en="Explore the city">Explore the city</span>
+              <span aria-hidden="true">→</span>
+            </button>
+            <button id="introOpenDirectory" class="secondary-cta" data-it="Vedi progetti" data-en="View projects">View projects</button>
+            <a data-cv href="./Antonio_Fallea_CV.pdf" target="_blank" rel="noreferrer">CV ↗</a>
           </div>
-          <p class="eyebrow" data-i18n="introEyebrow">SYS://ANTOFALLEA // FLAGSHIP_CITADEL_V4</p>
-          <h1>
-            <span data-i18n="introTitleA">ANTONIO FALLEA</span><br />
-            <em data-i18n="introTitleEm">ROOT_CITADEL</em>
-          </h1>
-          <p class="intro-lead" data-i18n="introLead">
-            Rain-slicked nocturnal 3D engineering citadel showcasing my 7 flagship open-source systems — from MERIDIAN + AXIOM (12 exact engines &amp; 92 Lean 4 proofs) and NEXUS AI to ChronoWeave MCP, VaultCloud WireGuard VPN, and CyberDeck KVM Kali labs.
-          </p>
-
           <div class="intro-loader" id="introLoader">
             <div class="loader-meta">
-              <span id="loaderStage" data-i18n="loadingAssets">MOUNTING CITADEL SECTORS</span>
+              <span id="loaderStage" data-it="Caricamento città" data-en="Loading city">Loading city</span>
               <b id="loaderPct">0%</b>
             </div>
             <div class="loader-track"><i id="loaderFill"></i></div>
           </div>
-
-          <div class="intro-actions" id="introActions">
-            <button id="enterWorld" class="primary-cta" disabled>
-              <span data-i18n="introCta">./ENTER_CITADEL</span> <em>_</em>
-            </button>
-            <button id="introOpenDirectory" class="secondary-cta" disabled>
-              <span data-i18n="introDirectory">LS /PINNED (7)</span>
-            </button>
+          <div class="intro-error" role="status">
+            <span data-it="Vista 3D non disponibile. Puoi leggere tutte le schede." data-en="3D view unavailable. All project details remain accessible."></span>
+            <button id="retryRuntime" data-it="Riprova" data-en="Retry">Retry</button>
           </div>
-
-          <small data-i18n="introHint">WASD MOVE · SHIFT SPRINT · T SHELL · V VISION · CLICK MONUMENT · E INSPECT</small>
         </div>
       </section>
 
       <!-- Project Deep-Dive Dossier Modal (3D-to-UI Right Glass Panel on Desktop, Animated Sheet on Mobile) -->
-      <dialog class="showcase-dialog project-dialog" id="projectDialog">
+      <dialog class="showcase-dialog project-dialog" id="projectDialog" aria-labelledby="dialogTitle">
         <button class="close-dialog" id="closeProjectDialog" aria-label="Close project details">×</button>
         <div class="dialog-media shimmer-box" id="dialogMediaWrap">
-          <img id="dialogRender" src="" alt="" />
+          <img id="dialogRender" alt="" />
           <div class="dialog-media-overlay"></div>
           <div class="dialog-media-badges">
             <span class="dialog-idx-pill" id="dialogIndex">01</span>
@@ -334,7 +339,8 @@
             <a id="dialogLiveLink" class="live-button" target="_blank" rel="noreferrer" hidden>
               <span id="dialogLiveLabel">LIVE DEMO</span> <em>↗</em>
             </a>
-            <button id="dialogWarp" class="warp-button" type="button">
+            <button id="dialogEnter" class="repo-button" type="button" data-runtime data-it="Entra in 3D" data-en="Enter 3D">Enter 3D</button>
+            <button id="dialogWarp" data-runtime class="warp-button" type="button">
               <span data-i18n="warpBtn">WARP TO NODE</span>
             </button>
           </div>
@@ -342,12 +348,12 @@
       </dialog>
 
       <!-- Flagship Directory Modal + Hidden Collapsible University Archive Drawer -->
-      <dialog class="showcase-dialog directory-dialog" id="directoryDialog">
+      <dialog class="showcase-dialog directory-dialog" id="directoryDialog" aria-labelledby="directoryTitle">
         <button class="close-dialog" id="closeDirectoryDialog" aria-label="Close project archive">×</button>
         <div class="directory-header">
           <div>
             <p class="eyebrow" data-i18n="directoryEyebrow">GITHUB FLAGSHIPS // @ANTOFALLEA</p>
-            <h2 data-i18n="directoryTitle">Flagship Systems</h2>
+            <h2 id="directoryTitle" data-i18n="directoryTitle">Flagship Systems</h2>
             <p class="directory-sub" data-i18n="directorySub">
               Curated selection of 7 serious open-source systems across Lean 4 formal verification &amp; symbolic AI, inference routing, audited research, self-hosted cloud, offensive security, and WebGL.
             </p>
@@ -391,7 +397,7 @@
       </dialog>
 
       <!-- Executive Engineer Profile Modal -->
-      <dialog class="showcase-dialog info-dialog" id="infoDialog">
+      <dialog class="showcase-dialog info-dialog" id="infoDialog" aria-label="Antonio Fallea">
         <button class="close-dialog" id="closeInfoDialog" aria-label="Close profile">×</button>
         <div class="info-inner">
           <p class="eyebrow" data-i18n="profileEyebrow">ENGINEER DOSSIER // TURIN, ITALY</p>
@@ -419,8 +425,8 @@
           <div class="domains-grid" id="profileDomains"></div>
 
           <div class="dialog-footer">
-            <a class="repo-button" href="./Antonio_Fallea_CV.pdf" target="_blank" rel="noreferrer">
-              <span>DOWNLOAD CV (PDF)</span> <em>↓</em>
+            <a class="repo-button" data-cv href="./Antonio_Fallea_CV.pdf" target="_blank" rel="noreferrer">
+              <span data-it="CV (PDF)" data-en="CV (PDF)">CV (PDF)</span> <em>↓</em>
             </a>
             <a class="warp-button link-as-btn" href="https://github.com/antofallea" target="_blank" rel="noreferrer">
               <span data-i18n="openGithub">GITHUB PROFILE</span> <em>↗</em>
@@ -441,16 +447,25 @@
         <div class="portal-iris-core"></div>
       </div>
 
+      <aside id="portalStatus" hidden>
+        <span id="portalMessage" role="status"></span>
+        <button id="portalRetry" data-it="Riprova" data-en="Retry">Retry</button>
+        <button id="portalCancel" data-it="Annulla" data-en="Cancel">Cancel</button>
+      </aside>
+
       <!-- Dedicated 3D Pocket World ("Realm") HUD + WorldDirector Controls -->
       <section class="realm-overlay" id="realmOverlay" aria-label="Interactive 3D Project World" hidden>
         <!-- Realm Top Navigation Bar -->
         <header class="realm-top-bar">
+          <div class="realm-top-left">
           <button type="button" class="realm-btn realm-exit-btn" id="realmExitBtn" title="Return to ROOT_CITADEL [ESC]">
             <em>←</em>
             <span>CITADEL</span>
             <kbd>ESC</kbd>
           </button>
 
+          <button type="button" class="realm-btn" id="realmCatalogBtn" data-it="Progetti" data-en="Projects">Projects</button>
+          </div>
           <div class="realm-switcher">
             <button type="button" class="realm-nav-arrow" id="realmPrevBtn" aria-label="Previous project world" title="Previous World ([)">◀</button>
             <div class="realm-id-pill">
@@ -463,7 +478,7 @@
           <div class="realm-top-right">
             <button type="button" class="realm-btn compact" id="realmLangBtn" aria-label="Switch language">EN</button>
             <button type="button" class="realm-btn compact" id="realmQualityBtn" aria-label="Switch graphics quality">ULTRA</button>
-            <button type="button" class="realm-btn active" id="realmInfoToggle" aria-pressed="true" title="Show / Hide Narrative Panel [I]">
+            <button type="button" class="realm-btn active" id="realmInfoToggle" aria-controls="realmNarrativeCard" aria-pressed="true" title="Show / Hide Narrative Panel [I]">
               <span>INFO</span>
               <kbd>I</kbd>
             </button>
@@ -482,8 +497,15 @@
           <div class="realm-metric-hero">
             <span id="realmNarrMetricLabel">METRIC</span>
             <strong id="realmNarrMetricVal">—</strong>
+            <a id="realmMetricSource" target="_blank" rel="noreferrer" data-it="Fonte ↗" data-en="Source ↗">Source ↗</a>
           </div>
 
+          <div id="realmDemo" hidden>
+            <div id="realmDemoActions"></div>
+            <p id="realmDemoNote" aria-live="polite"></p>
+          </div>
+          <details id="realmDetails">
+            <summary data-it="Dettagli tecnici" data-en="Technical details">Technical details</summary>
           <div class="realm-signals" id="realmNarrSignals"></div>
           <div class="realm-tags" id="realmNarrTags"></div>
 
@@ -500,6 +522,7 @@
               <span id="realmNarrLiveLabel">MCP / LIVE</span> <em>↗</em>
             </a>
           </div>
+          </details>
         </aside>
 
         <!-- Bottom Cinematic Director Control Bar (Play/Pause, Pace 0.5x..2x/STEP, Scrubber, Free Explore) -->
@@ -529,7 +552,7 @@
             </div>
           </div>
 
-          <div class="realm-scrubber" id="realmScrubber" role="tablist" aria-label="World chapters"></div>
+          <div class="realm-scrubber" id="realmScrubber" role="group" aria-label="World chapters"></div>
         </footer>
       </section>
 

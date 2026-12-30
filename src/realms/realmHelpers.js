@@ -1,11 +1,6 @@
 import * as THREE from 'three';
 
-/**
- * Shared studio utilities for all 7 Dedicated 3D Pocket Worlds ("Realms").
- * Guarantees ultra-clear silhouette lighting, consistent obsidian depth,
- * and 100% leak-free GPU disposal when exiting or switching realms.
- */
-
+// Shared lighting rig for the seven project scenes.
 export function createStudioLighting(scene, {
   bgColor = '#04080f',
   fogColor = '#04080f',
@@ -41,10 +36,7 @@ export function createStudioLighting(scene, {
   return { hemi, key, rim, fill };
 }
 
-/**
- * Crisp dark reflective studio floor with subtle architectural coordinate grid & radial fade.
- * Zero muddy fog or grey rings — keeps focus 100% on the centerpiece sculpture.
- */
+// An unlit reference plane. Suppress distant grid aliasing and retain one scale mark.
 export function createStudioFloor(accentHex = '#00ff66', secondaryHex = '#38bdf8', radius = 46) {
   const mat = new THREE.ShaderMaterial({
     transparent: true,
@@ -73,7 +65,7 @@ export function createStudioFloor(accentHex = '#00ff66', secondaryHex = '#38bdf8
 
       void main() {
         float dist = length(vWorldPos.xz);
-        float radial = smoothstep(${radius.toFixed(1)}, 4.0, dist);
+        float radial = 1.0 - smoothstep(4.0, ${radius.toFixed(1)}, dist);
         if (radial < 0.005) discard;
 
         // Crisp thin architectural grid
@@ -83,20 +75,15 @@ export function createStudioFloor(accentHex = '#00ff66', secondaryHex = '#38bdf8
         vec2 g2 = abs(fract(vWorldPos.xz * 0.125 - 0.5) - 0.5) / max(fwidth(vWorldPos.xz * 0.125), vec2(0.001));
         float lineMajor = 1.0 - min(min(g2.x, g2.y), 1.0);
 
-        // Subtle radial telemetry circles
-        float ringA = exp(-pow(abs(dist - 8.5) * 4.5, 2.0));
-        float ringB = exp(-pow(abs(dist - 16.0) * 3.5, 2.0));
-        float scan = exp(-pow(fract(dist * 0.06 - uTime * 0.12) - 0.5, 2.0) * 90.0);
-
-        vec3 base = vec3(0.014, 0.024, 0.036);
-        vec3 col = base
-          + uSecondary * lineFine * 0.09
-          + uAccent * lineMajor * 0.24
-          + uAccent * (ringA * 0.42 + scan * 0.22)
-          + uSecondary * ringB * 0.28;
-
-        float alpha = radial * (0.76 + lineMajor * 0.16 + ringA * 0.2);
-        gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.94));
+        float footprint = max(fwidth(vWorldPos.x), fwidth(vWorldPos.z));
+        float grid = 1.0 - smoothstep(0.35, 1.2, footprint);
+        float mark = exp(-pow(abs(dist - 8.5) * 7.5, 2.0));
+        vec3 base = vec3(0.006, 0.012, 0.019) + uAccent * 0.014 * exp(-dist * 0.26);
+        vec3 col = base + grid * (uSecondary * lineFine * 0.016 + uAccent * lineMajor * 0.037
+          + uAccent * mark * 0.058);
+        gl_FragColor = vec4(col, radial * 0.74);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
       }
     `,
   });
@@ -175,20 +162,18 @@ export function createAmbientDust(count = 160, spread = 34, colorA = '#00ff66', 
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
   const mat = new THREE.PointsMaterial({
-    size: 0.12,
+    size: 0.055,
     vertexColors: true,
     transparent: true,
-    opacity: 0.58,
+    opacity: 0.35,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   });
   return new THREE.Points(geo, mat);
 }
 
-/**
- * Strict, recursive GPU disposal for an entire Realm scene so renderer.info.memory.geometries
- * and .textures return cleanly to baseline with ZERO memory leaks across repeated realm switches!
- */
+// Dispose scene-local resources once. PMREM and render-target attachments
+// belong to their creators. Sprite geometry is shared by Three across scenes.
 export function disposeObject3D(root, protectedTextures = new Set()) {
   if (!root) return;
   const geometries = new Set();
@@ -196,7 +181,8 @@ export function disposeObject3D(root, protectedTextures = new Set()) {
   const textures = new Set();
 
   root.traverse((obj) => {
-    if (obj.geometry) geometries.add(obj.geometry);
+    if (obj.isInstancedMesh) obj.dispose();
+    if (obj.geometry && !obj.isSprite) geometries.add(obj.geometry);
     if (obj.material) {
       const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
       for (const m of mats) {
@@ -218,7 +204,7 @@ export function disposeObject3D(root, protectedTextures = new Set()) {
     }
   });
 
-  for (const t of textures) t.dispose?.();
+  for (const t of textures) if (!t.isRenderTargetTexture) t.dispose?.();
   for (const m of materials) m.dispose?.();
   for (const g of geometries) g.dispose?.();
 

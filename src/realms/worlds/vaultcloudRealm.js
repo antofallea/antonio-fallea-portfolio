@@ -1,221 +1,155 @@
 import * as THREE from 'three';
-import {
-  createStudioLighting,
-  createStudioFloor,
-  makeHdrMaterial,
-  makeObsidianMaterial,
-  makeGlassMaterial,
-  createAmbientDust,
-} from '../realmHelpers.js';
+import { createStudioLighting, createStudioFloor, makeHdrMaterial } from '../realmHelpers.js';
 
-/**
- * 05 · VaultCloud — "Il Caveau Criptografico & Rete WireGuard"
- * Self-Hosted Cloud + Live lsblk + WireGuard X25519 QR VPN + 571 req/s · 30.7ms p50 · Flutter/PWA
- */
-export function createRealm() {
+const v = (x, y, z) => new THREE.Vector3(x, y, z);
+const tau = Math.PI * 2;
+
+// Two drives in section. The middle platter moves clear of the housing.
+export function createRealm({ qualityTier = 'high' } = {}) {
   const scene = new THREE.Scene();
   createStudioLighting(scene, {
-    bgColor: '#030912',
-    fogColor: '#030912',
-    fogDensity: 0.011,
-    keyColor: '#e0f4ff',
-    keyIntensity: 1.65,
-    rimColor: '#38bdf8',
-    rimIntensity: 1.6,
-    fillColor: '#00ff66',
-    fillIntensity: 0.65,
+    bgColor: '#040b17', fogColor: '#0b203b', fogDensity: 0.012, keyIntensity: 1.95,
+    rimColor: '#3e98ff', rimIntensity: 1.85, fillColor: '#9abaff', fillIntensity: 1.1,
   });
-
-  const floor = createStudioFloor('#38bdf8', '#00ff66', 44);
+  const floor = createStudioFloor('#2294ff', '#3264ad', 35);
   scene.add(floor.mesh);
-  scene.add(createAmbientDust(140, 34, '#38bdf8', '#00ff66'));
 
-  const obsidianMat = makeObsidianMaterial('#0a121c', 0.9, 0.22);
-  const titaniumMat = makeObsidianMaterial('#1f3040', 0.94, 0.24);
-  const vaultGlassMat = makeGlassMaterial('#0a2e4d', '#1d8cf8', 0.72, 0.78);
-  const skyHdr = makeHdrMaterial('#38bdf8', 2.4);
-  const emeraldHdr = makeHdrMaterial('#00ff66', 2.4);
-  const cyanHdr = makeHdrMaterial('#00f5d4', 2.2);
-
-  // Armored Cylindrical Cryptographic Vault Core
-  const vaultGroup = new THREE.Group();
-  vaultGroup.position.set(0, 0, 0);
-
-  const plinth = new THREE.Mesh(new THREE.CylinderGeometry(4.4, 4.9, 0.5, 16), obsidianMat);
-  plinth.position.y = 0.25;
-  vaultGroup.add(plinth);
-
-  const coreCrystal = new THREE.Mesh(new THREE.OctahedronGeometry(1.65, 0), vaultGlassMat);
-  coreCrystal.scale.set(0.88, 1.48, 0.88);
-  coreCrystal.position.y = 4.4;
-  vaultGroup.add(coreCrystal);
-
-  const coreInner = new THREE.Mesh(new THREE.OctahedronGeometry(0.68, 0), skyHdr);
-  coreInner.position.y = 4.4;
-  vaultGroup.add(coreInner);
-
-  // 3 Counter-Rotating Cryptographic Diaphragm Rings
-  const diaphragmA = new THREE.Mesh(new THREE.TorusGeometry(2.75, 0.16, 12, 32), titaniumMat);
-  diaphragmA.position.y = 4.4;
-  diaphragmA.add(new THREE.Mesh(new THREE.TorusGeometry(2.75, 0.04, 8, 32), skyHdr));
-  vaultGroup.add(diaphragmA);
-
-  const diaphragmB = new THREE.Mesh(new THREE.TorusGeometry(2.3, 0.12, 12, 32), obsidianMat);
-  diaphragmB.position.y = 4.4;
-  diaphragmB.add(new THREE.Mesh(new THREE.TorusGeometry(2.3, 0.035, 8, 32), emeraldHdr));
-  vaultGroup.add(diaphragmB);
-
-  // 4 Armored Vertical Vault Ribs
-  for (let i = 0; i < 4; i++) {
-    const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
-    const rib = new THREE.Mesh(new THREE.BoxGeometry(0.42, 6.2, 0.68), obsidianMat);
-    rib.position.set(Math.cos(a) * 3.65, 3.4, Math.sin(a) * 3.65);
-    rib.rotation.y = -a;
-    vaultGroup.add(rib);
-
-    const led = new THREE.Mesh(new THREE.BoxGeometry(0.08, 4.8, 0.08), i % 2 === 0 ? skyHdr : emeraldHdr);
-    led.position.set(Math.cos(a) * 3.32, 3.4, Math.sin(a) * 3.32);
-    vaultGroup.add(led);
+  const metal = (color, roughness, metalness = 0.68) =>
+    new THREE.MeshStandardMaterial({ color, roughness, metalness });
+  const shell = metal('#526888', 0.51);
+  const dark = metal('#19273a', 0.58, 0.45);
+  const nickel = metal('#9fb5cf', 0.43);
+  const platter = metal('#6c99c5', 0.49, 0.84);
+  const track = makeHdrMaterial('#207bfc', 0.8);
+  const active = makeHdrMaterial('#ff9529', 1.45);
+  const cylinder = new THREE.CylinderGeometry(1, 1, 1, 64);
+  const box = new THREE.BoxGeometry(1, 1, 1);
+  const shape = new THREE.Shape();
+  // Leave the front of the sleeve open. The solid end faces show wall thickness.
+  shape.absarc(0, 0, 3.12, -0.22, Math.PI + 0.22, false);
+  shape.absarc(0, 0, 2.79, Math.PI + 0.22, -0.22, true);
+  shape.closePath();
+  const sleeve = new THREE.ExtrudeGeometry(shape, {
+    depth: 1, bevelSize: 0.04, bevelThickness: 0.05, bevelSegments: 2, curveSegments: 32,
+  });
+  sleeve.rotateX(-Math.PI / 2);
+  const engravings = [];
+  function part(parent, geometry, material, y, r = 1, h = 1) {
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.scale.set(r, h, r);
+    mesh.position.y = y;
+    parent.add(mesh);
+    return mesh;
   }
-
-  // 4 Orbiting lsblk Hot-Swap Disk Platters / GHCR Container Modules
-  const platterOrbit = new THREE.Group();
-  platterOrbit.position.y = 4.4;
-  const platters = [];
-  for (let d = 0; d < 4; d++) {
-    const a = (d / 4) * Math.PI * 2;
-    const p = new THREE.Group();
-    const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 0.22, 24), titaniumMat);
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.96, 0.04, 8, 24), d % 2 === 0 ? skyHdr : cyanHdr);
-    rim.rotation.x = Math.PI / 2;
-    p.add(disc, rim);
-    p.position.set(Math.cos(a) * 4.9, (d - 1.5) * 0.55, Math.sin(a) * 4.9);
-    platterOrbit.add(p);
-    platters.push({ group: p, angle: a, baseY: (d - 1.5) * 0.55 });
-  }
-  vaultGroup.add(platterOrbit);
-  scene.add(vaultGroup);
-
-  const coreLight = new THREE.PointLight('#38bdf8', 14, 28, 1.8);
-  coreLight.position.set(0, 4.8, 0);
-  scene.add(coreLight);
-
-  // 6 Curved Translucent WireGuard X25519 Optical Tunnels -> Satellite Client Nodes (Flutter / PWA / Docker)
-  const tunnels = [];
-  const packets = [];
-  const clientGeo = new THREE.BoxGeometry(1.15, 1.55, 0.55);
-  const shieldGeo = new THREE.OctahedronGeometry(0.22, 0);
-
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2;
-    const endPos = new THREE.Vector3(Math.cos(a) * 11.8, 2.2 + (i % 2) * 1.4, Math.sin(a) * 11.8);
-    const midPos = new THREE.Vector3(Math.cos(a) * 7.2, 5.4 + (i % 2) * 0.8, Math.sin(a) * 7.2);
-    const startPos = new THREE.Vector3(Math.cos(a) * 3.4, 4.2, Math.sin(a) * 3.4);
-
-    const curve = new THREE.QuadraticBezierCurve3(startPos, midPos, endPos);
-    const tubeMat = new THREE.MeshPhysicalMaterial({
-      color: '#0e3c58',
-      emissive: '#38bdf8',
-      emissiveIntensity: 0.45,
-      transparent: true,
-      opacity: 0.28,
-      roughness: 0.1,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    });
-    const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 32, 0.26, 10, false), tubeMat);
-    scene.add(tube);
-    tunnels.push({ curve, tubeMat });
-
-    // Satellite client terminal monolith
-    const client = new THREE.Mesh(clientGeo, obsidianMat);
-    client.position.copy(endPos);
-    client.lookAt(0, endPos.y, 0);
-    const clientScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.86, 1.12), i % 2 === 0 ? skyHdr : emeraldHdr);
-    clientScreen.position.z = 0.29;
-    client.add(clientScreen);
-    scene.add(client);
-
-    // 4 encrypted WireGuard packet shields per tunnel (bi-directional)
-    for (let p = 0; p < 4; p++) {
-      const pkt = new THREE.Mesh(shieldGeo, p % 2 === 0 ? emeraldHdr : cyanHdr);
-      scene.add(pkt);
-      packets.push({
-        mesh: pkt,
-        curve,
-        phase: (p / 4 + i * 0.17) % 1.0,
-        dir: p % 2 === 0 ? 1 : -1,
-      });
+  function drive(x, z, scale) {
+    const bay = new THREE.Group();
+    scene.add(bay);
+    bay.position.set(x, 0, z);
+    bay.scale.setScalar(scale);
+    part(bay, cylinder, dark, 0.39, 3.33, 0.66);
+    part(bay, cylinder, track, 0.64, 3.35, 0.05);
+    part(bay, cylinder, shell, 0.81, 3.26, 0.25);
+    part(bay, sleeve, shell, 1.1, 1, 3.94);
+    part(bay, sleeve, nickel, 5.13, 1.01, 0.09);
+    part(bay, sleeve, track, 4.93, 1.013, 0.065);
+    const lid = new THREE.Group();
+    bay.add(lid);
+    part(lid, cylinder, dark, 0, 3.07, 0.27);
+    part(lid, cylinder, shell, 0.18, 2.97, 0.12);
+    part(lid, cylinder, dark, 0.26, 1.35, 0.09);
+    part(lid, cylinder, nickel, 0.33, 0.81, 0.1);
+    part(lid, cylinder, track, 0.4, 0.38, 0.05);
+    const discs = [];
+    const marks = new THREE.InstancedMesh(box, nickel, 72);
+    const stamp = new THREE.Object3D();
+    for (let i = 0; i < 72; i++) {
+      const a = i * tau / 72;
+      stamp.position.set(2.57 * Math.sin(a), 0.25, 2.57 * Math.cos(a));
+      stamp.scale.set(0.022, 0.014, i % 6 === 0 ? 0.36 : 0.13);
+      stamp.rotation.y = a;
+      stamp.updateMatrix();
+      marks.setMatrixAt(i, stamp.matrix);
     }
+    engravings.push(marks);
+    lid.add(marks);
+    for (let i = 0; i < 3; i++) {
+      const disc = new THREE.Group();
+      bay.add(disc);
+      part(disc, cylinder, dark, -0.17, 2.71, 0.22);
+      part(disc, cylinder, platter, 0, 2.65, 0.17);
+      const rim = part(disc, cylinder, track, -0.06, 2.74, 0.08);
+      part(disc, cylinder, nickel, 0.16, 0.74, 0.16);
+      const hub = part(disc, cylinder, track, 0.27, 0.46, 0.08);
+      discs.push({ disc, rim, hub });
+    }
+    return { lid, discs };
   }
-
-  // Chapter 2: Radial Holographic Throughput Pulse Rings (571 req/s · 30.7ms p50)
-  const benchRings = [];
-  for (let r = 0; r < 3; r++) {
-    const rMat = new THREE.MeshBasicMaterial({
-      color: r % 2 === 0 ? '#38bdf8' : '#00ff66',
-      transparent: true,
-      opacity: 0.0,
-      side: THREE.DoubleSide,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      toneMapped: false,
-    });
-    const ring = new THREE.Mesh(new THREE.RingGeometry(1.8, 2.08, 48), rMat);
-    ring.rotation.x = -Math.PI / 2;
-    ring.position.y = 0.58 + r * 0.04;
-    scene.add(ring);
-    benchRings.push({ mesh: ring, mat: rMat, offset: r / 3 });
-  }
-
+  const main = drive(-2.7, 0, 1);
+  const backup = drive(4.5, -1.15, 0.74);
+  const curve = new THREE.CubicBezierCurve3(v(-0.75, 3.36, 3.16), v(1.05, 6, 3.3),
+    v(4.4, 6.1, 3.3), v(4.5, 2.61, 0.65));
+  const cable = part(scene, new THREE.TubeGeometry(curve, 42, 0.05, 8), track, 0);
+  const jacket = part(scene, new THREE.TubeGeometry(curve, 42, 0.19, 8),
+    new THREE.MeshBasicMaterial({ color: '#409fff', transparent: true, opacity: 0.17, depthWrite: false }), 0);
+  const bead = part(scene, new THREE.SphereGeometry(0.25, 18, 12), active, 0);
+  const portalAnchor = v(-2.7, 3.2, 1);
   const keyframes = [
-    { pos: new THREE.Vector3(0, 6.4, 14.5), lookAt: new THREE.Vector3(0, 4.2, 0), orbitAmp: 0.26 },
-    { pos: new THREE.Vector3(11.5, 6.2, 11.5), lookAt: new THREE.Vector3(2.4, 3.8, 1.5), orbitAmp: 0.26 },
-    { pos: new THREE.Vector3(-12.5, 8.8, 13.5), lookAt: new THREE.Vector3(0, 3.6, 0), orbitAmp: 0.28 },
-    { pos: new THREE.Vector3(0, 14.5, 19.5), lookAt: new THREE.Vector3(0, 3.8, 0), orbitAmp: 0.30 },
+    { pos: v(3, 10.1, 15), lookAt: v(-0.5, 3.45, 1.1), fitWidth: 15.1, fitHeight: 11, orbitAmp: 0.11 },
+    { pos: v(-2.5, 8.5, 15), lookAt: v(0, 3.35, 1), fitWidth: 15.8, fitHeight: 10.6, orbitAmp: 0.09 },
+    { pos: v(4.4, 11.6, 14), lookAt: v(0, 3.25, 1.25), fitWidth: 15.2, fitHeight: 11.5, orbitAmp: 0.09 },
+    { pos: v(6.6, 12.6, 15), lookAt: v(-0.2, 3.4, 1.2), fitWidth: 15, fitHeight: 11.7, orbitAmp: 0.11 },
   ];
 
-  function update(delta, { chapterIndex, ambientTime }) {
-    floor.uniforms.uTime.value = ambientTime;
-
-    coreCrystal.rotation.y = ambientTime * 0.55;
-    coreInner.rotation.y = -ambientTime * 0.9;
-    diaphragmA.rotation.set(0.65, ambientTime * 0.45, 0.35);
-    diaphragmB.rotation.set(-0.7, -ambientTime * 0.52, -0.4);
-
-    // Ch 0: Emphasize orbiting lsblk storage platters & container locks
-    const platterSpeed = chapterIndex === 0 ? 0.58 : 0.28;
-    platterOrbit.rotation.y = ambientTime * platterSpeed;
-    for (const pl of platters) {
-      pl.group.position.y = pl.baseY + Math.sin(ambientTime * 1.8 + pl.angle) * 0.22;
-    }
-
-    // Tunnel intensity & packet speed ramp up in Ch 1 (WireGuard) & Ch 2 (571 req/s)
-    const pktSpeed = chapterIndex === 2 ? 0.85 : chapterIndex === 1 ? 0.56 : 0.30;
-    for (const t of tunnels) {
-      t.tubeMat.opacity = chapterIndex === 1 || chapterIndex === 2 ? 0.42 : 0.22;
-      t.tubeMat.emissiveIntensity = chapterIndex === 2 ? 0.85 : 0.45;
-    }
-
-    for (const pk of packets) {
-      let u = (ambientTime * pktSpeed + pk.phase) % 1.0;
-      if (pk.dir < 0) u = 1.0 - u;
-      pk.curve.getPoint(u, pk.mesh.position);
-      pk.mesh.rotation.y = ambientTime * 3.0;
-      pk.mesh.scale.setScalar(chapterIndex >= 1 ? 1.15 : 0.72);
-    }
-
-    // Ch 2: High-throughput expanding harmonic radar rings
-    for (const br of benchRings) {
-      if (chapterIndex === 2) {
-        const wave = (ambientTime * 0.65 + br.offset) % 1.0;
-        br.mesh.scale.setScalar(1.0 + wave * 5.6);
-        br.mat.opacity = (1.0 - wave) * 0.75;
-      } else {
-        br.mat.opacity = THREE.MathUtils.lerp(br.mat.opacity, 0.0, 0.12);
-      }
+  let selection = null;
+  let tier;
+  const state = chapter => selection ?? [0, 1, 1, 2][chapter];
+  function act(id, chapter) {
+    if (id === 'volume') selection = state(chapter) ? 0 : 1;
+    if (id === 'transfer') selection = state(chapter) === 2 ? 1 : 2;
+    if (id === 'replay') selection = null;
+  }
+  function getDemo(chapter, lang) {
+    const t = (it, en) => lang === 'it' ? it : en;
+    const step = state(chapter);
+    return {
+      note: [
+        t('Il taglio nel guscio rivela i tre dischi. Seleziona quello centrale.',
+          'The cutaway reveals three drives. Select the middle one.'),
+        t('Simulazione. La traccia collega il volume estratto al secondo alloggiamento.',
+          'Simulation. The link leads from the selected volume to the second bay.'),
+        t('Copia simulata. I due dischi con il bordo ambra contengono gli stessi dati.',
+          'Simulated copy. Both amber-edged platters hold the same data.'),
+      ][step],
+      actions: [
+        { id: 'volume', pressed: step > 0, label: step ? t('Ricomponi', 'Close bay') : t('Apri volume', 'Open volume') },
+        { id: 'transfer', pressed: step === 2, label: step === 2 ? t('Annulla copia', 'Undo copy') : t('Simula copia', 'Simulate copy') },
+      ],
+    };
+  }
+  function setQuality(next) {
+    tier = next;
+    for (const m of engravings) m.visible = tier !== 'eco';
+  }
+  setQuality(qualityTier);
+  function pose(bay, open, hot) {
+    bay.lid.position.y = open ? 6.62 : 5.41;
+    for (let i = 0; i < 3; i++) {
+      const { disc, hub, rim } = bay.discs[i];
+      disc.position.y = 3.1 + (i - 1) * (open ? 1.73 : 1.04);
+      disc.position.z = open && i === 1 ? 2.12 : 0;
+      hub.material = rim.material = hot && i === 1 ? active : track;
     }
   }
-
-  return { scene, keyframes, update };
+  function update(_delta, { chapterIndex, simTime, reducedMotion }) {
+    const step = state(chapterIndex);
+    floor.uniforms.uTime.value = simTime;
+    pose(main, step > 0, step > 0);
+    pose(backup, step === 2, step === 2);
+    cable.visible = bead.visible = step > 0;
+    jacket.visible = step > 0 && tier !== 'eco';
+    cable.material = step === 2 ? active : track;
+    const u = reducedMotion ? 0.55 : (simTime * 0.29) % 1;
+    curve.getPoint(step === 2 ? 1 : u, bead.position);
+  }
+  return { scene, portalAnchor, keyframes, update, getDemo, act, setQuality };
 }

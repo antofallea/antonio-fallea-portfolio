@@ -1,274 +1,143 @@
 import * as THREE from 'three';
-import {
-  createStudioLighting,
-  createStudioFloor,
-  makeHdrMaterial,
-  makeObsidianMaterial,
-  makeGlassMaterial,
-  createAmbientDust,
-} from '../realmHelpers.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { createStudioLighting, createStudioFloor, makeHdrMaterial } from '../realmHelpers.js';
 
-/**
- * 06 · CyberDeck Pentest OS — "La Camera di Contenimento KVM"
- * Isolated 10.66.66.0/24 Kali KVM/QEMU Lab · Contained OffSec Probes · Visual Time-Rewind Clean Rollback
- */
-export function createRealm() {
+const v = (x, y, z) => new THREE.Vector3(x, y, z);
+
+// A physical motherboard and a translucent guest. Only the guest state changes.
+export function createRealm({ qualityTier = 'high' } = {}) {
   const scene = new THREE.Scene();
   createStudioLighting(scene, {
-    bgColor: '#06050e',
-    fogColor: '#06050e',
-    fogDensity: 0.011,
-    keyColor: '#f2e8ff',
-    keyIntensity: 1.55,
-    rimColor: '#a855f7',
-    rimIntensity: 1.65,
-    fillColor: '#f59e0b',
-    fillIntensity: 0.72,
+    bgColor: '#0c0815', fogColor: '#1e0e2d', fogDensity: 0.012, keyIntensity: 2.45,
+    rimColor: '#b378ff', rimIntensity: 3.65, fillColor: '#ffa777', fillIntensity: 1.4,
   });
-
-  const floor = createStudioFloor('#a855f7', '#f59e0b', 42);
+  const floor = createStudioFloor('#9154d4', '#694097', 36);
   scene.add(floor.mesh);
-  scene.add(createAmbientDust(140, 32, '#a855f7', '#f59e0b'));
-
-  const obsidianMat = makeObsidianMaterial('#0c0e17', 0.9, 0.22);
-  const titaniumMat = makeObsidianMaterial('#222838', 0.94, 0.26);
-  const shieldGlassMat = makeGlassMaterial('#1f0a3c', '#7c3aed', 0.18, 0.55);
-  const violetHdr = makeHdrMaterial('#a855f7', 2.4);
-  const amberHdr = makeHdrMaterial('#f59e0b', 2.4);
-  const emeraldHdr = makeHdrMaterial('#00ff66', 2.4);
-  const cyanHdr = makeHdrMaterial('#00f5d4', 2.4);
-
-  // Bare-Metal Ubuntu Host Base Platform (physically separated below the suspended KVM cage)
-  const hostBase = new THREE.Mesh(new THREE.BoxGeometry(11.4, 0.65, 11.4), obsidianMat);
-  hostBase.position.y = 0.32;
-  scene.add(hostBase);
-
-  const hostRim = new THREE.Mesh(new THREE.BoxGeometry(11.6, 0.12, 11.6), titaniumMat);
-  hostRim.position.y = 0.68;
-  scene.add(hostRim);
-
-  // 4 Host Anchor Pylons emitting upward magnetic levitation beams supporting the KVM containment cube
-  for (const sx of [-4.8, 4.8]) {
-    for (const sz of [-4.8, 4.8]) {
-      const pylon = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.44, 1.35, 8), titaniumMat);
-      pylon.position.set(sx, 1.32, sz);
-      scene.add(pylon);
-      const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.08, 8), violetHdr);
-      pad.position.set(sx, 2.02, sz);
-      scene.add(pad);
-    }
+  const metal = (color, roughness = 0.31) => new THREE.MeshStandardMaterial({ color, roughness, metalness: 0.54 });
+  const graphite = metal('#272735');
+  const steel = metal('#83889d', 0.23);
+  const ceramic = metal('#53386e');
+  const rim = makeHdrMaterial('#935ce8', 0.92);
+  const current = makeHdrMaterial('#ff9d3e', 1.42);
+  const original = makeHdrMaterial('#86f2fa', 0.94);
+  const cover = new THREE.MeshPhysicalMaterial({
+    color: '#b48cff', emissive: '#4b1f89', emissiveIntensity: 0.55,
+    roughness: 0.13, metalness: 0.18, clearcoat: 1, transparent: true, opacity: 0.28, depthWrite: false,
+  });
+  const box = new THREE.BoxGeometry(1, 1, 1);
+  const bevel = new RoundedBoxGeometry(1, 1, 1, 2, 0.07);
+  const post = new THREE.CylinderGeometry(1, 1, 1, 16);
+  const guest = new THREE.Group();
+  scene.add(guest);
+  guest.position.y = 4;
+  function part(parent, geometry, material, x, y, z, w, h, d) {
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.position.set(x, y, z);
+    mesh.scale.set(w, h, d);
+    parent.add(mesh);
+    return mesh;
   }
-
-  // Suspended Isolated Holographic Containment Cube (10.66.66.0/24) centered at y = 5.4
-  const cageCenterY = 5.4;
-  const cageSize = 6.4;
-  const cageGroup = new THREE.Group();
-  cageGroup.position.set(0, cageCenterY, 0);
-
-  const shieldCube = new THREE.Mesh(new THREE.BoxGeometry(cageSize, cageSize, cageSize), shieldGlassMat);
-  cageGroup.add(shieldCube);
-
-  const shieldWireSrc = new THREE.BoxGeometry(cageSize + 0.05, cageSize + 0.05, cageSize + 0.05);
-  const shieldWire = new THREE.LineSegments(
-    new THREE.EdgesGeometry(shieldWireSrc),
-    new THREE.LineBasicMaterial({ color: '#c084fc', transparent: true, opacity: 0.92 })
-  );
-  shieldWireSrc.dispose();
-  cageGroup.add(shieldWire);
-
-  // Inner Kali Linux VM Core Node (center of containment cube)
-  const kaliCore = new THREE.Group();
-  const kaliCube = new THREE.Mesh(new THREE.BoxGeometry(1.35, 1.35, 1.35), obsidianMat);
-  const kaliWireSrc = new THREE.BoxGeometry(1.48, 1.48, 1.48);
-  const kaliWire = new THREE.LineSegments(
-    new THREE.EdgesGeometry(kaliWireSrc),
-    new THREE.LineBasicMaterial({ color: '#00ff66' })
-  );
-  kaliWireSrc.dispose();
-  const kaliInner = new THREE.Mesh(new THREE.OctahedronGeometry(0.5, 0), emeraldHdr);
-  kaliCore.add(kaliCube, kaliWire, kaliInner);
-  cageGroup.add(kaliCore);
-
-  // 6 Isolated Lab Target Nodes orbiting inside the 10.66.66.0/24 containment cube
-  const targets = [];
-  const targetDirs = [
-    new THREE.Vector3(2.1, 1.1, 1.2),
-    new THREE.Vector3(-2.1, 1.2, 1.1),
-    new THREE.Vector3(1.8, -1.2, -1.5),
-    new THREE.Vector3(-1.9, -1.1, -1.6),
-    new THREE.Vector3(0.2, 1.8, -2.0),
-    new THREE.Vector3(-0.3, -1.7, 1.9),
-  ];
-
-  const tBoxGeo = new THREE.BoxGeometry(0.68, 0.68, 0.68);
-  const tWireSrc = new THREE.BoxGeometry(0.76, 0.76, 0.76);
-  const tWireGeo = new THREE.EdgesGeometry(tWireSrc);
-  tWireSrc.dispose();
-
-  for (let i = 0; i < targetDirs.length; i++) {
-    const basePos = targetDirs[i];
-    const tGroup = new THREE.Group();
-    tGroup.position.copy(basePos);
-
-    const solidMat = makeObsidianMaterial('#11261e', 0.7, 0.3);
-    solidMat.emissive = new THREE.Color('#00ff66');
-    solidMat.emissiveIntensity = 0.65;
-    const solid = new THREE.Mesh(tBoxGeo, solidMat);
-
-    const wireMat = new THREE.LineBasicMaterial({ color: '#00ff66', transparent: true, opacity: 0.9 });
-    const wire = new THREE.LineSegments(tWireGeo, wireMat);
-
-    tGroup.add(solid, wire);
-    cageGroup.add(tGroup);
-    targets.push({ group: tGroup, solid, solidMat, wire, wireMat, basePos: basePos.clone(), idx: i });
-  }
-
-  // Tactical Recon Probe Beams + Traveling Packets (bouncing safely inside the KVM cage!)
-  const probeArcs = [];
-  const probePktGeo = new THREE.SphereGeometry(0.11, 8, 8);
-  for (let i = 0; i < targets.length; i++) {
-    const pts = [new THREE.Vector3(0, 0, 0), targets[i].basePos.clone()];
-    const lGeo = new THREE.BufferGeometry().setFromPoints(pts);
-    const lMat = new THREE.LineBasicMaterial({
-      color: '#f59e0b',
-      transparent: true,
-      opacity: 0.0,
+  const stamp = new THREE.Object3D();
+  function batch(parent, material, pieces) {
+    const mesh = new THREE.InstancedMesh(box, material, pieces.length);
+    pieces.forEach(([x, y, z, w, h, d], i) => {
+      stamp.position.set(x, y, z);
+      stamp.scale.set(w, h, d);
+      stamp.updateMatrix();
+      mesh.setMatrixAt(i, stamp.matrix);
     });
-    const line = new THREE.Line(lGeo, lMat);
-    cageGroup.add(line);
-
-    const pkt = new THREE.Mesh(probePktGeo, amberHdr);
-    pkt.visible = false;
-    cageGroup.add(pkt);
-    probeArcs.push({ line, lMat, pkt, target: targets[i].basePos, phase: i / targets.length });
+    parent.add(mesh);
+    return mesh;
   }
 
-  // Chapter 2: Cyan Time-Rewind Clean Rollback Sweeper Ring
-  const rewindRing = new THREE.Mesh(
-    new THREE.TorusGeometry(4.25, 0.075, 10, 48),
-    cyanHdr
-  );
-  rewindRing.rotation.x = Math.PI / 2;
-  rewindRing.visible = false;
-  cageGroup.add(rewindRing);
-
-  // Chapter 3: Stacked Provisioning & GNOME 50 / cyberdeck-ctl Automation Rings around outer perimeter
-  const autoGroup = new THREE.Group();
-  autoGroup.position.set(0, cageCenterY, 0);
-  const autoRings = [];
-  for (let r = 0; r < 3; r++) {
-    const rm = new THREE.Mesh(
-      new THREE.TorusGeometry(5.6 + r * 0.75, 0.05, 10, 64),
-      r === 0 ? emeraldHdr : r === 1 ? violetHdr : amberHdr
-    );
-    rm.rotation.x = Math.PI / 2;
-    rm.position.y = (r - 1) * 1.4;
-    autoGroup.add(rm);
-    autoRings.push(rm);
+  part(scene, bevel, graphite, 0, 0.49, 0, 12, 0.84, 8.6);
+  part(scene, bevel, steel, 0, 0.96, 0, 11.9, 0.16, 8.5);
+  part(scene, bevel, graphite, 0, 1.14, 0, 11.5, 0.3, 8.12);
+  part(scene, bevel, steel, 0, 1.43, 0, 4.65, 0.26, 3.58);
+  part(scene, bevel, graphite, 0, 1.65, 0, 3.96, 0.28, 2.89);
+  const fins = [], slots = [], pins = [], traces = [];
+  for (let i = 0; i < 38; i++) slots.push([-5.05 + i * 0.273, 0.52, 4.302, 0.097, 0.48, 0.025]);
+  for (let i = 0; i < 14; i++) fins.push([-1.73 + i * 0.266, 1.96, 0, 0.107, 0.37, 2.46]);
+  for (const sign of [-1, 1]) {
+    for (let i = 0; i < 7; i++) {
+      const z = (i - 3) * 0.64;
+      pins.push([sign * 4.27, 1.49, z, 1.12, 0.34, 0.48]);
+      traces.push([sign * 3.01, 1.31, z * 0.84, 2.19, 0.018, 0.041]);
+    }
+    for (let i = 0; i < 12; i++) {
+      traces.push([(i - 5.5) * 0.26, 1.31, sign * 2.51, 0.038, 0.013, 1.76]);
+    }
+    for (const z of [-2.84, 2.84]) {
+      part(scene, post, steel, sign * 4.58, 1.71, z, 0.27, 0.84, 0.27);
+      part(scene, post, rim, sign * 4.58, 2.16, z, 0.21, 0.08, 0.21);
+      part(scene, post, cover, sign * 4.58, 3.02, z, 0.067, 1.7, 0.067);
+    }
   }
-  scene.add(autoGroup);
-  scene.add(cageGroup);
+  batch(scene, steel, pins);
+  batch(scene, rim, traces);
+  const vents = batch(scene, steel, slots);
+  const heatsink = batch(scene, steel, fins);
 
-  const cageLight = new THREE.PointLight('#a855f7', 13, 24, 1.8);
-  cageLight.position.set(0, cageCenterY, 0);
-  scene.add(cageLight);
-
-  const cEmerald = new THREE.Color('#00ff66');
-  const cDirty = new THREE.Color('#f59e0b');
-  const cAlert = new THREE.Color('#ef4444');
-  const cCyan = new THREE.Color('#00f5d4');
-  const originVec = new THREE.Vector3(0, 0, 0);
-
+  // The illuminated positions on the three parallel rails encode a snapshot.
+  part(guest, bevel, ceramic, 0, 0, 0, 10.1, 0.42, 6.72);
+  part(guest, bevel, rim, 0, 0.22, 0, 10.15, 0.065, 6.74);
+  part(guest, bevel, graphite, 0, 0.34, 0, 9.91, 0.2, 6.55);
+  part(guest, bevel, cover, 0, 1.86, 0, 10.22, 3.18, 6.91);
+  const rails = [], markers = [];
+  for (let i = 0; i < 3; i++) {
+    const x = (i - 1) * 2.78;
+    part(guest, bevel, ceramic, x, 0.6, 0, 2.31, 0.27, 5.48);
+    const tower = new THREE.Group();
+    tower.position.set(x, 0.73, 0);
+    guest.add(tower);
+    part(tower, bevel, steel, 0, 0.5, 0, 1.88, 1, 3.85);
+    part(tower, bevel, graphite, 0, 1.03, 0, 1.71, 0.05, 3.64);
+    const cap = part(tower, box, current, 0, 0.88, 0, 1.9, 0.095, 3.87);
+    const top = part(tower, box, current, 0, 1.064, 0, 1.19, 0.02, 0.25);
+    for (let j = 0; j < 5; j++) markers.push([x, 0.91 + 0.43 * j, 2.6, 0.95, 0.056, 0.091]);
+    rails.push({ tower, cap, top });
+  }
+  const scale = batch(guest, rim, markers);
+  const portalAnchor = v(0, 4.9, 0);
   const keyframes = [
-    { pos: new THREE.Vector3(0, 6.8, 16.5), lookAt: new THREE.Vector3(0, 5.0, 0), orbitAmp: 0.26 },
-    { pos: new THREE.Vector3(9.8, 6.4, 9.8), lookAt: new THREE.Vector3(0, 5.4, 0), orbitAmp: 0.25 },
-    { pos: new THREE.Vector3(-9.5, 7.0, 10.2), lookAt: new THREE.Vector3(0, 5.4, 0), orbitAmp: 0.24 },
-    { pos: new THREE.Vector3(0, 11.8, 18.0), lookAt: new THREE.Vector3(0, 5.2, 0), orbitAmp: 0.30 },
+    { pos: v(8.7, 10.4, 17.4), lookAt: v(0, 3.6, 0), fitWidth: 16.8, fitHeight: 12.6, orbitAmp: 0.095 },
+    { pos: v(-6.4, 12, 14), lookAt: v(0, 4.8, 0), fitWidth: 15.6, fitHeight: 11, orbitAmp: 0.08 },
+    { pos: v(0.9, 8.6, 16), lookAt: v(0, 4.25, 0), fitWidth: 14.2, fitHeight: 11.2, orbitAmp: 0.035 },
+    { pos: v(7, 9, 16.7), lookAt: v(0, 3.6, 0), fitWidth: 16.6, fitHeight: 12.2, orbitAmp: 0.1 },
   ];
 
-  function update(delta, { chapterIndex, chapterProgress, ambientTime }) {
-    floor.uniforms.uTime.value = ambientTime;
-
-    cageGroup.position.y = cageCenterY + Math.sin(ambientTime * 1.3) * 0.18;
-    cageGroup.rotation.y = ambientTime * 0.22;
-    kaliCore.rotation.set(ambientTime * 0.45, ambientTime * 0.65, 0.25);
-
-    // Shield pulses prominently during Ch 0 (Isolation) & Ch 1 (Containment)
-    shieldGlassMat.opacity = chapterIndex === 0 ? 0.26 + Math.sin(ambientTime * 3.0) * 0.06 : 0.16;
-
-    // Ch 1: Tactical OffSec sandbox probes firing inside containment shield
-    const showProbes = chapterIndex === 1;
-    for (const pr of probeArcs) {
-      pr.lMat.opacity = showProbes ? 0.65 : 0.0;
-      pr.pkt.visible = showProbes;
-      if (showProbes) {
-        const u = (ambientTime * 1.25 + pr.phase) % 1.0;
-        // Outbound probe hits target, rebounds inward safely
-        const tVal = u < 0.5 ? u * 2.0 : (1.0 - u) * 2.0;
-        pr.pkt.position.lerpVectors(originVec, pr.target, tVal);
-      }
-    }
-
-    // Ch 2: Dramatic Visual Time-Rewind Clean Rollback!
-    // 0.0..0.44: nodes fracture/drift amber-red (compromised sandbox)
-    // 0.44..0.80: cyan rewind scanner sweeps downward pulling nodes back to exact pristine baseline
-    // 0.80..1.00: emerald certified clean state!
-    rewindRing.visible = chapterIndex === 2 && chapterProgress > 0.38 && chapterProgress < 0.85;
-    if (rewindRing.visible) {
-      const rw = (chapterProgress - 0.38) / 0.47;
-      rewindRing.position.y = 3.2 - rw * 6.4;
-    }
-
-    for (const tg of targets) {
-      tg.group.rotation.set(ambientTime * 0.6 + tg.idx, ambientTime * 0.8, 0);
-      if (chapterIndex === 2) {
-        let dirtyAmt = 0;
-        let rewinding = false;
-        if (chapterProgress < 0.44) {
-          dirtyAmt = THREE.MathUtils.smoothstep(chapterProgress, 0.04, 0.40);
-        } else if (chapterProgress < 0.80) {
-          dirtyAmt = 1.0 - THREE.MathUtils.smoothstep(chapterProgress, 0.44, 0.78);
-          rewinding = true;
-        } else {
-          dirtyAmt = 0.0;
-        }
-
-        const drift = dirtyAmt * 0.72;
-        tg.group.position.set(
-          tg.basePos.x + Math.sin(tg.idx * 2.7 + ambientTime * 4) * drift,
-          tg.basePos.y + Math.cos(tg.idx * 1.9 + ambientTime * 3) * drift,
-          tg.basePos.z + Math.sin(tg.idx * 3.1) * drift
-        );
-        // Solid core dissolves into wireframe as compromised, then snaps solid during rewind!
-        tg.solid.scale.setScalar(Math.max(0.15, 1.0 - dirtyAmt * 0.75));
-        tg.wire.scale.setScalar(1.0 + dirtyAmt * 0.45);
-        if (rewinding) {
-          tg.solidMat.emissive.copy(cCyan);
-          tg.wireMat.color.copy(cCyan);
-        } else if (dirtyAmt > 0.15) {
-          tg.solidMat.emissive.lerpColors(cDirty, cAlert, dirtyAmt);
-          tg.wireMat.color.lerpColors(cDirty, cAlert, dirtyAmt);
-        } else {
-          tg.solidMat.emissive.copy(cEmerald);
-          tg.wireMat.color.copy(cEmerald);
-        }
-      } else {
-        tg.group.position.copy(tg.basePos);
-        tg.solid.scale.setScalar(1.0);
-        tg.wire.scale.setScalar(1.0);
-        tg.solidMat.emissive.copy(chapterIndex === 1 ? cDirty : cEmerald);
-        tg.wireMat.color.copy(chapterIndex === 1 ? cDirty : cEmerald);
-      }
-    }
-
-    // Ch 3: Automation & GNOME 50 telemetry orbital rings expand smoothly
-    autoGroup.visible = true;
-    const autoScale = chapterIndex === 3 ? 1.0 : 0.75;
-    for (let i = 0; i < autoRings.length; i++) {
-      autoRings[i].rotation.z = ambientTime * (0.28 + i * 0.12) * (i % 2 === 0 ? 1 : -1);
-      autoRings[i].scale.setScalar(THREE.MathUtils.lerp(autoRings[i].scale.x, autoScale, 0.08));
+  let restored = false;
+  function act(id) {
+    if (id === 'rewind') restored = true;
+    if (id === 'edited' || id === 'replay') restored = false;
+  }
+  function getDemo(chapter, lang) {
+    const t = (it, en) => lang === 'it' ? it : en;
+    return {
+      note: restored
+        ? t('Snapshot simulato. I tre moduli tornano alla stessa altezza. La base resta ferma.',
+          'Simulated snapshot. The three modules align again. The host stays unchanged.')
+        : t('Esempio. I tre moduli della macchina virtuale hanno altezze diverse.',
+          'Example. The three virtual machine modules have different heights.'),
+      actions: [
+        { id: 'rewind', label: t('Ripristina', 'Restore'), pressed: restored },
+        { id: 'edited', label: t('Modifiche', 'Edited'), pressed: !restored },
+      ],
+    };
+  }
+  function setQuality(tier) {
+    vents.visible = heatsink.visible = scale.visible = tier !== 'eco';
+  }
+  setQuality(qualityTier);
+  const heights = [0.59, 2.24, 1.26];
+  function update(_delta, { simTime, chapterIndex }) {
+    floor.uniforms.uTime.value = simTime;
+    rim.emissiveIntensity = chapterIndex === 0 || chapterIndex === 3 ? 0.82 : 0.49;
+    for (let i = 0; i < rails.length; i++) {
+      const { tower, cap, top } = rails[i];
+      tower.scale.y = restored ? 1.32 : heights[i];
+      cap.material = top.material = restored ? original : current;
     }
   }
-
-  return { scene, keyframes, update };
+  return { scene, portalAnchor, keyframes, update, getDemo, act, setQuality };
 }

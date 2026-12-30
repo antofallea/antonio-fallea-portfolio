@@ -1,201 +1,174 @@
 import * as THREE from 'three';
-import {
-  createStudioLighting,
-  createStudioFloor,
-  makeHdrMaterial,
-  makeObsidianMaterial,
-  makeGlassMaterial,
-  createAmbientDust,
-} from '../realmHelpers.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { createStudioLighting, createStudioFloor, makeObsidianMaterial } from '../realmHelpers.js';
 
-/**
- * 03 · ChronoWeave — "L'Elica Temporale"
- * Temporal & Evidence Vector Index: 0.979 Trusted@1 · 0.057ms p50 · 31.6x · Awesome-MCP #10868
- */
-export function createRealm() {
+const v = (x, y, z) => new THREE.Vector3(x, y, z);
+const tau = Math.PI * 2;
+const ink = color => new THREE.MeshBasicMaterial({ color, toneMapped: false });
+
+export function createRealm({ qualityTier = 'high' } = {}) {
   const scene = new THREE.Scene();
   createStudioLighting(scene, {
-    bgColor: '#030a0d',
-    fogColor: '#030a0d',
-    fogDensity: 0.011,
-    keyColor: '#d9fff6',
-    keyIntensity: 1.55,
-    rimColor: '#22d3aa',
-    rimIntensity: 1.55,
-    fillColor: '#f59e0b',
-    fillIntensity: 0.65,
+    bgColor: '#030e13', fogColor: '#030e13', fogDensity: 0.008,
+    keyColor: '#f1f8ff', keyIntensity: 2.4,
+    rimColor: '#15e8ce', rimIntensity: 2.6,
+    fillColor: '#ffb361', fillIntensity: 1.15,
   });
-
-  const floor = createStudioFloor('#22d3aa', '#f59e0b', 40);
+  const floor = createStudioFloor('#096966', '#15e8ce', 42);
   scene.add(floor.mesh);
-  scene.add(createAmbientDust(150, 32, '#22d3aa', '#f59e0b'));
-
-  const obsidianMat = makeObsidianMaterial('#091317', 0.85, 0.24);
-  const glassShardMat = makeGlassMaterial('#0a3832', '#10b981', 0.72, 0.65);
-  const tealHdr = makeHdrMaterial('#22d3aa', 2.4);
-  const amberHdr = makeHdrMaterial('#f59e0b', 2.3);
-  const brightHdr = makeHdrMaterial('#b8fff0', 2.6);
-
-  const helixGroup = new THREE.Group();
-  scene.add(helixGroup);
-
-  // Double Temporal Helix Spine Curves (y = 0.6 .. 13.6)
-  const height = 13.0;
-  const turns = 2.6;
-  const radius = 3.2;
-
-  const ptsA = [];
-  const ptsB = [];
-  for (let i = 0; i <= 72; i++) {
-    const t = i / 72;
-    const ang = t * Math.PI * 2 * turns;
-    const y = 0.8 + t * height;
-    ptsA.push(new THREE.Vector3(Math.cos(ang) * radius, y, Math.sin(ang) * radius));
-    ptsB.push(new THREE.Vector3(Math.cos(ang + Math.PI) * radius, y, Math.sin(ang + Math.PI) * radius));
+  const pivot = new THREE.Object3D();
+  const box = new RoundedBoxGeometry(1, 1, 1, 1, 0.075);
+  const steel = makeObsidianMaterial('#415668', 0.64, 0.35);
+  function add(geometry, material, count) {
+    const mesh = count ? new THREE.InstancedMesh(geometry, material, count) : new THREE.Mesh(geometry, material);
+    scene.add(mesh);
+    return mesh;
   }
 
-  const strandA = new THREE.Mesh(
-    new THREE.TubeGeometry(new THREE.CatmullRomCurve3(ptsA), 90, 0.075, 8, false),
-    tealHdr
-  );
-  const strandB = new THREE.Mesh(
-    new THREE.TubeGeometry(new THREE.CatmullRomCurve3(ptsB), 90, 0.065, 8, false),
-    amberHdr
-  );
-  helixGroup.add(strandA, strandB);
+  // Three dates of a fictional notice. A turn is one time interval. Offset
+  // both helices so each stop faces the visitor at the same azimuth.
+  const stages = [3.1, 7.3, 11.5];
+  const portalAnchor = v(0, stages[1], 0);
+  const a = ink('#309d9b');
+  const b = ink('#a57d54');
+  const pearl = ink('#eafffa');
+  const amber = ink('#ffb655');
+  const bronze = makeObsidianMaterial('#c97f40', 0.63, 0.34);
+  function point(turn, offset, radius = 3.08) {
+    const angle = turn * tau + offset;
+    return v(Math.cos(angle) * radius, stages[0] + turn * 4.2, Math.sin(angle) * radius);
+  }
+  const filaments = [];
+  for (const phase of [0, Math.PI]) {
+    const points = Array.from({ length: 97 }, (_, i) => point(i / 32 - 0.5, phase));
+    const curve = new THREE.CatmullRomCurve3(points);
+    add(new THREE.TubeGeometry(curve, 160, 0.125, 8), phase ? steel : bronze);
+    const inner = points.map(p => v(p.x * 0.93, p.y, p.z * 0.93));
+    filaments.push(add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(inner), 144, 0.044, 6), phase ? a : b));
+  }
 
-  // 28 Translucent Glass Temporal-Bin Shards & Vector Constellations along chronological strata
-  const shards = [];
-  const rungPositions = [];
-  const shardGeo = new THREE.OctahedronGeometry(0.42, 0);
-  const vecNodeGeo = new THREE.SphereGeometry(0.14, 10, 10);
+  const base = add(new THREE.CylinderGeometry(3.96, 4.12, 0.48, 72), steel);
+  base.position.y = 0.29;
+  const hoop = new THREE.TorusGeometry(3.94, 0.073, 8, 88).rotateX(Math.PI / 2);
+  const collar = add(hoop, bronze, 2);
+  for (let i = 0; i < 2; i++) {
+    pivot.position.y = i ? 14.06 : 0.57;
+    pivot.updateMatrix();
+    collar.setMatrixAt(i, pivot.matrix);
+  }
+  const ruler = add(box, steel, 144);
+  for (let i = 0; i < 144; i++) {
+    const angle = i * tau / 72;
+    pivot.position.set(Math.sin(angle) * 3.89, i < 72 ? 0.71 : 13.93, Math.cos(angle) * 3.89);
+    pivot.rotation.y = angle;
+    pivot.scale.set(0.083, 0.14, i % 6 ? 0.22 : 0.61);
+    pivot.updateMatrix();
+    ruler.setMatrixAt(i, pivot.matrix);
+  }
 
-  for (let i = 0; i < 28; i++) {
-    const t = i / 27;
-    const ang = t * Math.PI * 2 * turns;
-    const y = 0.9 + t * (height - 0.2);
-    const pA = new THREE.Vector3(Math.cos(ang) * radius, y, Math.sin(ang) * radius);
-    const pB = new THREE.Vector3(Math.cos(ang + Math.PI) * radius, y, Math.sin(ang + Math.PI) * radius);
-
-    const isTrusted = i % 4 !== 1; // ~75-80% high-trust verified chain, rest stale/low-trust
-    const isQueryMatch = i >= 16 && i <= 20;
-
-    // Glass temporal shard on strand A
-    const matA = isTrusted ? glassShardMat.clone() : obsidianMat.clone();
-    const shard = new THREE.Mesh(shardGeo, matA);
-    shard.position.copy(pA);
-    shard.scale.set(0.75, 1.35, 0.75);
-    helixGroup.add(shard);
-
-    // Corroborated evidence node on strand B
-    const nodeMat = makeHdrMaterial(isTrusted ? '#22d3aa' : '#64748b', isTrusted ? 1.8 : 0.3);
-    const nodeB = new THREE.Mesh(vecNodeGeo, nodeMat);
-    nodeB.position.copy(pB);
-    helixGroup.add(nodeB);
-
-    shards.push({ shard, matA, nodeB, nodeMat, y, t, isTrusted, isQueryMatch, basePos: pA.clone() });
-
-    // Cross-helix provenance filament rung
-    if (isTrusted) {
-      rungPositions.push(pA.x, pA.y, pA.z, pB.x, pB.y, pB.z);
+  // The actual evidence glyphs are independent of the strands and cursor.
+  // Never project future evidence onto an earlier date.
+  const beads = add(new THREE.OctahedronGeometry(0.24), ink('#ffffff'), 72);
+  const rungs = add(new THREE.CylinderGeometry(0.018, 0.018, 5.86, 5).rotateZ(Math.PI / 2), ink('#ffffff'), 36);
+  for (let i = 0; i < 36; i++) {
+    const turn = i / 12 - 0.5;
+    pivot.rotation.set(0, -turn * tau, 0);
+    for (let j = 0; j < 2; j++) {
+      pivot.position.copy(point(turn, j * Math.PI));
+      pivot.scale.set(0.72, 1.25, 0.72);
+      pivot.updateMatrix();
+      beads.setMatrixAt(i * 2 + j, pivot.matrix);
     }
+    pivot.position.set(0, pivot.position.y, 0);
+    pivot.scale.setScalar(1);
+    pivot.updateMatrix();
+    rungs.setMatrixAt(i, pivot.matrix);
   }
-
-  // Silky provenance filaments connecting verified strata
-  const rungGeo = new THREE.BufferGeometry();
-  rungGeo.setAttribute('position', new THREE.Float32BufferAttribute(rungPositions, 3));
-  const rungMat = new THREE.LineBasicMaterial({
-    color: '#22d3aa',
-    transparent: true,
-    opacity: 0.35,
+  const glyphs = add(new THREE.OctahedronGeometry(0.61), ink('#ffffff'), 3);
+  stages.forEach((y, i) => {
+    pivot.position.set(0, y, 0);
+    pivot.rotation.set(0, Math.PI / 4, 0);
+    pivot.scale.set(1, 1.32, 1);
+    pivot.updateMatrix();
+    glyphs.setMatrixAt(i, pivot.matrix);
   });
-  helixGroup.add(new THREE.LineSegments(rungGeo, rungMat));
+  const rail = add(new THREE.CylinderGeometry(0.045, 0.045, 8.4, 8), steel);
+  rail.position.copy(portalAnchor);
+  const cursor = add(hoop, amber);
+  const bracket = add(new THREE.TorusGeometry(1.05, 0.063, 8, 48), pearl);
+  const sources = add(box, amber, 2);
+  const pulse = add(new THREE.SphereGeometry(0.13, 12, 8), pearl);
+  const lamp = new THREE.PointLight('#3bf2c9', 26, 8);
+  scene.add(lamp);
 
-  // Sub-millisecond Query Shockwave Ring (sweeps smoothly up the helix in Chapter 2!)
-  const queryRing = new THREE.Mesh(
-    new THREE.TorusGeometry(4.3, 0.09, 12, 64),
-    brightHdr
-  );
-  queryRing.rotation.x = Math.PI / 2;
-  queryRing.position.y = 1.0;
-  queryRing.visible = false;
-  scene.add(queryRing);
-
-  const queryLight = new THREE.PointLight('#22d3aa', 12, 22, 1.8);
-  queryLight.position.set(0, 6.5, 0);
-  scene.add(queryLight);
-
-  // Chapter 3: Awesome-MCP Crown Orbital Bridge
-  const mcpCrown = new THREE.Group();
-  mcpCrown.position.set(0, 11.2, 0);
-  const crownRing = new THREE.Mesh(new THREE.TorusGeometry(5.8, 0.12, 12, 48), obsidianMat);
-  crownRing.rotation.x = Math.PI / 2;
-  mcpCrown.add(crownRing);
-  const crownGlow = new THREE.Mesh(new THREE.TorusGeometry(5.8, 0.04, 8, 48), amberHdr);
-  crownGlow.rotation.x = Math.PI / 2;
-  mcpCrown.add(crownGlow);
-
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2;
-    const dock = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.35, 0.55), i % 2 === 0 ? tealHdr : amberHdr);
-    dock.position.set(Math.cos(a) * 5.8, 0, Math.sin(a) * 5.8);
-    mcpCrown.add(dock);
+  let date = 1;
+  function getDemo(_chapter, lang) {
+    const t = (it, en) => lang === 'it' ? it : en;
+    return {
+      note: [
+        t('Esempio. Un avviso indica la sala A. Manca una seconda fonte.',
+          'Example. A notice names room A. There is no second source yet.'),
+        t('Esempio. Una seconda fonte conferma la sala A.',
+          'Example. A second source confirms room A.'),
+        t('Esempio. Una rettifica sposta l’incontro in sala B.',
+          'Example. A correction moves the meeting to room B.'),
+      ][date],
+      actions: stages.map((_, i) => ({
+        id: 'day' + i, label: t('Giorno ', 'Day ') + (i + 1), pressed: i === date,
+      })),
+    };
   }
-  scene.add(mcpCrown);
-
-  const keyframes = [
-    { pos: new THREE.Vector3(0, 5.2, 14.5), lookAt: new THREE.Vector3(0, 6.5, 0), orbitAmp: 0.30 },
-    { pos: new THREE.Vector3(10.5, 7.6, 8.8), lookAt: new THREE.Vector3(0, 7.2, 0), orbitAmp: 0.25 },
-    { pos: new THREE.Vector3(-9.2, 8.8, 9.8), lookAt: new THREE.Vector3(0, 8.6, 0), orbitAmp: 0.22 },
-    { pos: new THREE.Vector3(0, 14.2, 16.5), lookAt: new THREE.Vector3(0, 9.5, 0), orbitAmp: 0.30 },
-  ];
-
-  function update(delta, { chapterIndex, chapterProgress, ambientTime }) {
-    floor.uniforms.uTime.value = ambientTime;
-    helixGroup.rotation.y = ambientTime * 0.28;
-
-    // Provenance filament glow intensifies in Ch 1
-    rungMat.opacity = chapterIndex === 1 ? 0.45 + chapterProgress * 0.5 : 0.32;
-
-    // Ch 2: Slow-motion luminous query shockwave sweeps vertically through the helix
-    const queryY = 0.8 + chapterProgress * height;
-    queryRing.visible = chapterIndex === 2;
-    if (chapterIndex === 2) {
-      queryRing.position.y = queryY;
-      const pulse = 1.0 + Math.sin(chapterProgress * Math.PI) * 0.14;
-      queryRing.scale.setScalar(pulse);
-      queryLight.position.y = queryY;
-      queryLight.intensity = 18;
-    } else {
-      queryLight.position.y = 6.8;
-      queryLight.intensity = 11;
-    }
-
-    for (const s of shards) {
-      s.shard.rotation.y = ambientTime * 0.8 + s.t * 4.0;
-      let sc = 0.95;
-      if (chapterIndex === 1) {
-        // Highlight verified provenance vs dim stale nodes
-        s.nodeMat.emissiveIntensity = s.isTrusted ? 2.4 : 0.15;
-        sc = s.isTrusted ? 1.12 : 0.65;
-      } else if (chapterIndex === 2) {
-        const distToWave = Math.abs(s.y - queryY);
-        const waveHit = Math.exp(-distToWave * distToWave * 0.55);
-        const lockedMatch = s.isQueryMatch && queryY >= s.y - 0.5;
-        s.nodeMat.emissiveIntensity = lockedMatch ? 3.2 : 1.0 + waveHit * 2.4;
-        sc = lockedMatch ? 1.35 : 0.85 + waveHit * 0.4;
-      } else {
-        s.nodeMat.emissiveIntensity = s.isTrusted ? 1.8 : 0.45;
-        sc = 0.98;
+  function act(id) {
+    if (['day0', 'day1', 'day2'].includes(id)) date = Number(id.slice(-1));
+  }
+  function setQuality(tier) {
+    ruler.visible = tier !== 'eco';
+    for (const stripe of filaments) stripe.visible = tier !== 'eco';
+  }
+  setQuality(qualityTier);
+  const off = new THREE.Color('#183b47');
+  const available = new THREE.Color('#3bbcaf');
+  const active = new THREE.Color('#ffb63f');
+  const white = new THREE.Color('#f5ffed');
+  let lastDate, lastChapter;
+  function update(_delta, { chapterIndex, simTime: time, chapterProgress: p }) {
+    floor.uniforms.uTime.value = time;
+    const y = stages[date];
+    if (date !== lastDate || lastChapter !== chapterIndex) {
+      lastDate = date;
+      lastChapter = chapterIndex;
+      cursor.position.y = bracket.position.y = lamp.position.y = y;
+      for (let i = 0; i < 3; i++) glyphs.setColorAt(i, i === date ? white : i < date ? available : off);
+      glyphs.instanceColor.needsUpdate = true;
+      for (let i = 0; i < 36; i++) {
+        const d = i - (date * 12 + 6);
+        const shade = d > 0 || (chapterIndex === 2 && d < -2) ? off : available;
+        beads.setColorAt(i * 2, d === 0 ? white : shade);
+        beads.setColorAt(i * 2 + 1, d === 0 && date === 1 ? white : shade);
+        rungs.setColorAt(i, d === 0 ? active : shade);
       }
-      s.shard.scale.set(0.75 * sc, 1.35 * sc, 0.75 * sc);
+      beads.instanceColor.needsUpdate = rungs.instanceColor.needsUpdate = true;
+      sources.count = date === 1 ? 2 : 1;
+      sources.frustumCulled = false;
+      for (let i = 0; i < sources.count; i++) {
+        pivot.position.set(i ? -2.44 : 2.44, y, 0);
+        pivot.rotation.set(0, 0.42, 0);
+        pivot.scale.set(0.49, 0.76, 0.27);
+        pivot.updateMatrix();
+        sources.setMatrixAt(i, pivot.matrix);
+      }
+      sources.instanceMatrix.needsUpdate = true;
     }
-
-    // Ch 3: MCP Crown Bridge docks smoothly into place
-    const dockTargetY = chapterIndex === 3 ? 10.6 : 14.5;
-    mcpCrown.position.y = THREE.MathUtils.lerp(mcpCrown.position.y, dockTargetY, 1 - Math.exp(-delta * 3.8));
-    mcpCrown.rotation.y = -ambientTime * 0.35;
+    pulse.position.set(2.44 * (1 - (p * 3) % 1) * (date === 1 && p > 0.66 ? -1 : 1), y, 0);
+    bracket.rotation.y = Math.sin(time * 0.7) * 0.2;
+    glyphs.rotation.y = time * 0.44;
+    cursor.scale.setScalar(chapterIndex === 2 ? 0.97 : 1);
   }
-
-  return { scene, keyframes, update };
+  const keyframes = [
+    { pos: v(4.5, 9.5, 18), lookAt: portalAnchor, fitWidth: 10, fitHeight: 16.8, orbitAmp: 0.15 },
+    { pos: v(-6.1, 10.4, 16), lookAt: portalAnchor, fitWidth: 10, fitHeight: 15.6, orbitAmp: 0.1 },
+    { pos: v(1.8, 6.8, 15), lookAt: portalAnchor, fitWidth: 10, fitHeight: 15.1, orbitAmp: 0.12 },
+    { pos: v(6.7, 12.7, 17), lookAt: portalAnchor, fitWidth: 10, fitHeight: 16.5, orbitAmp: 0.11 },
+  ];
+  return { scene, keyframes, portalAnchor, update, getDemo, act, setQuality };
 }

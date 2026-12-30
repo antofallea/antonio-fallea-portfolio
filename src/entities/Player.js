@@ -2,6 +2,12 @@ import * as THREE from 'three';
 import gsap from 'gsap';
 import { CITADEL_CONFIG, QUALITY_PRESETS } from '../config/citadelConfig.js';
 
+// Contact speeds of the supplied Walk and Run clips, at the model's 1.62 scale.
+const GAIT = {
+  Walk: { speed: 3.8, contactSpeed: 2.8 },
+  Run: { speed: 10.1, contactSpeed: 7.2 },
+};
+
 export class Player {
   constructor(
     scene,
@@ -57,7 +63,9 @@ export class Player {
     // Camera state machine: 'intro' | 'introSwoop' | 'thirdPerson' | 'warp' | 'inspect'
     this.cameraMode = 'intro';
     this.cameraIntroPhase = true;
-    this.introAngle = 0.42;
+    this._dive = null;
+    this._sightline = new THREE.Vector3();
+    this._previousPosition = new THREE.Vector3();
 
     this.cameraYaw = 0;
     this.targetCameraYaw = 0;
@@ -331,7 +339,24 @@ export class Player {
   }
 
   setTerminalOpen(open) {
-    this.targetTerminalTilt = open ? 0.14 : 0.0;
+    if (open) this.stopMoving();
+    this.targetTerminalTilt = open && !CITADEL_CONFIG.reducedMotion ? 0.14 : 0;
+  }
+
+  stopMoving() {
+    this.touch.clear();
+    this.keys.clear();
+    if (this.destination) this.clearDestination();
+    this.velocity.set(0, 0, 0);
+    this.moving = this.sprinting = false;
+    this.switchAnimation('Idle');
+  }
+
+  canMove() {
+    return this.cameraMode === 'thirdPerson' &&
+      !document.body.classList.contains('realm-active') &&
+      !document.body.classList.contains('realm-loading') &&
+      !document.querySelector('dialog[open], #hackerTerminal.open');
   }
 
   switchAnimation(name) {
@@ -339,16 +364,25 @@ export class Player {
     const next = this.actions[name] || this.actions.Idle;
     if (!next || this.activeAction === next) return;
 
-    if (this.activeAction) this.activeAction.fadeOut(0.2);
-    next.reset().fadeIn(0.2).play();
+    const previous = this.activeAction;
+    if (previous) previous.fadeOut(0.16);
+    next.reset().fadeIn(0.16).play();
+    if (previous && name !== 'Idle' && previous !== this.actions.Idle) {
+      // Match the planted foot across a Walk ↔ Run change.
+      next.time = previous.time / previous.getClip().duration * next.getClip().duration;
+    }
     this.activeAction = next;
   }
 
   setupListeners() {
     window.addEventListener('keydown', (e) => {
-      if (e.target && ['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
-      if (this.cameraMode === 'inspect' || this.cameraMode === 'warp') return;
-      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(e.code)) {
+      if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.target?.closest?.('input, textarea, select, [contenteditable], [role="slider"]')) return;
+      const direction = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(e.code);
+      if (this._swoopState && (direction || e.code === 'Escape')) this.finishIntro();
+      if (!this.canMove()) return;
+      if (direction && e.code.startsWith('Arrow') && e.target?.closest?.('button, a')) return;
+      if (direction) {
         e.preventDefault();
         this.keys.add(e.code);
       }
@@ -364,15 +398,15 @@ export class Player {
       }
     });
 
-    window.addEventListener('blur', () => {
-      this.keys.clear();
-      this.touch.clear();
+    window.addEventListener('blur', () => this.stopMoving());
+    document.addEventListener('focusin', (event) => {
+      if (event.target.closest('dialog, #hackerTerminal, input, textarea, select')) this.stopMoving();
     });
 
     window.addEventListener(
       'wheel',
       (e) => {
-        if (this.cameraMode !== 'thirdPerson') return;
+        if (!this.canMove() || e.ctrlKey || e.metaKey || e.target !== this.engine?.canvas) return;
         this.targetCameraDistance = THREE.MathUtils.clamp(
           this.targetCameraDistance + e.deltaY * 0.008,
           5.2,
@@ -383,7 +417,34 @@ export class Player {
     );
   }
 
-  // Smooth Catmull-Rom cinematic crane dive from intro orbit down into third-person operative camera (~1.35s)
+  // Keep the architecture and the reflection on the same axis as the intro copy.
+  frameIntro() {
+    const portrait = window.innerHeight > window.innerWidth;
+    if (document.body.dataset.shot === 'b') {
+      this.camera.position.set(portrait ? -0.6 : -1.2, 1.9, 19.5);
+      this.currentLookAt.set(portrait ? -0.65 : -4.5, portrait ? 1.55 : 2.2, 0);
+    } else {
+      this.camera.position.set(portrait ? 2.1 : 2.65, portrait ? 2.9 : 3, portrait ? 23 : 23.5);
+      this.currentLookAt.set(portrait ? -1.4 : -7, portrait ? 5.75 : 6, 0);
+    }
+    this.camera.lookAt(this.currentLookAt);
+  }
+
+  finishIntro() {
+    const flight = this._swoopState;
+    if (flight) gsap.killTweensOf(flight);
+    this._swoopState = null;
+    this.cameraIntroPhase = false;
+    this.cameraMode = 'thirdPerson';
+    this.target.copy(this.group.position);
+    this.camera.position.copy(this.computeThirdPersonCamPos());
+    this.currentLookAt.copy(this.group.position);
+    this.currentLookAt.y += 2;
+    this.camera.lookAt(this.currentLookAt);
+    flight?.onComplete?.();
+  }
+
+  // The opening is a brief over-the-shoulder lift. Movement skips it immediately.
   startIntroSwoop(onComplete = null) {
     if (!this.cameraIntroPhase) {
       if (onComplete) onComplete();
@@ -394,7 +455,7 @@ export class Player {
 
     const startPos = this.camera.position.clone();
     const endPos = this.computeThirdPersonCamPos();
-    const startLook = new THREE.Vector3(0, 5.2, 0);
+    const startLook = this.currentLookAt.clone();
     const endLook = this.group.position.clone().add(new THREE.Vector3(0, 2.0, 0));
 
     if (CITADEL_CONFIG.reducedMotion) {
@@ -407,38 +468,30 @@ export class Player {
       return;
     }
 
-    const mid1 = startPos.clone().lerp(endPos, 0.36);
-    mid1.y = Math.max(mid1.y, 11.5);
-    mid1.x += Math.sign(startPos.x || 1) * 5.2;
-
-    const mid2 = startPos.clone().lerp(endPos, 0.74);
-    mid2.y = Math.max(endPos.y + 3.4, 6.2);
-
-    const curve = new THREE.CatmullRomCurve3([startPos, mid1, mid2, endPos]);
-    const dur = CITADEL_CONFIG.introSwoopDuration;
+    const mid = startPos.clone().lerp(endPos, 0.55);
+    mid.y += 0.35;
+    const curve = new THREE.CatmullRomCurve3([startPos, mid, endPos]);
+    const dur = CITADEL_CONFIG.introSwoopDuration * 0.72;
 
     this.cameraMode = 'introSwoop';
     this._swoopState = {
       progress: 0,
+      onComplete,
       curve,
       startLook,
       endLook,
     };
 
-    // Rack-focus clears smoothly as camera descends onto the operative
-    this.engine?.setFocusBlur?.(0.65, 0);
-    this.engine?.setFocusBlur?.(0.0, dur * 0.85);
-
     gsap.to(this._swoopState, {
       progress: 1,
       duration: dur,
-      ease: 'expo.out',
+      ease: 'sine.inOut',
       onUpdate: () => {
         if (!this._swoopState) return;
         const t = this._swoopState.progress;
         const pos = this._swoopState.curve.getPoint(t);
         this.camera.position.copy(pos);
-        this.currentLookAt.lerpVectors(this._swoopState.startLook, this._swoopState.endLook, Math.min(1, t * 1.15));
+        this.currentLookAt.lerpVectors(startLook, endLook, t);
         this.camera.lookAt(this.currentLookAt);
       },
       onComplete: () => {
@@ -453,13 +506,20 @@ export class Player {
     if (!active) {
       this.startIntroSwoop();
     } else {
+      if (this._swoopState) gsap.killTweensOf(this._swoopState);
+      this._swoopState = null;
+      this.cancelPortalDive();
+      this.cancelWarp();
+      this.exitInspect(true);
+      this.stopMoving();
       this.cameraIntroPhase = true;
       this.cameraMode = 'intro';
+      this.frameIntro();
     }
   }
 
   computeThirdPersonCamPos() {
-    const pitch = THREE.MathUtils.clamp(this.cameraPitch + this.terminalTilt, 0.14, 0.78);
+    const pitch = THREE.MathUtils.clamp(this.cameraPitch - this.terminalTilt * 0.45, 0.14, 0.78);
     const dist = this.cameraDistance;
     const horizDist = Math.cos(pitch) * dist;
     const vertDist = Math.sin(pitch) * dist + 1.55;
@@ -512,19 +572,26 @@ export class Player {
     return { dest, facing, chosenDir };
   }
 
-  // High-speed cinematic parabolic spline flight (0.95s–1.15s) over Citadel rooftops with FOV surge!
+  cancelWarp() {
+    if (!this._warpState) return;
+    this._warpState.tween.kill();
+    this._warpState = null;
+    this.camera.fov = CITADEL_CONFIG.baseFov;
+    this.camera.updateProjectionMatrix();
+    this.engine?.setSpeedPulse?.(0);
+    this.finishIntro();
+  }
+
   warpTo(place, onArrive = null) {
     if (!place || !place.position) return;
     if (this.cameraMode === 'inspect') {
       this.exitInspect(true);
     }
-    if (this._warpState?.tween) {
-      this._warpState.tween.kill();
-    }
+    this.cancelWarp();
+    if (this._swoopState) this.finishIntro();
 
     const { dest, facing } = this.computeClearLandingForPlace(place);
-    this.clearDestination();
-    this.velocity.set(0, 0, 0);
+    this.stopMoving();
 
     const endYaw = facing + Math.PI;
     const endPitch = 0.29;
@@ -542,7 +609,9 @@ export class Player {
       this.cameraYaw = this.targetCameraYaw = endYaw;
       this.cameraPitch = this.targetCameraPitch = endPitch;
       this.camera.position.copy(endCamPos);
-      this.camera.lookAt(endLook);
+      this.currentLookAt.copy(dest);
+      this.currentLookAt.y += 2;
+      this.camera.lookAt(this.currentLookAt);
       this.cameraMode = 'thirdPerson';
       if (onArrive) onArrive(place);
       return;
@@ -623,10 +692,8 @@ export class Player {
   // while the translucent glass Dossier panel opens on the right ~58%!
   enterInspect(place) {
     if (!place || !place.position) return;
-    if (this._warpState?.tween) {
-      this._warpState.tween.kill();
-      this._warpState = null;
-    }
+    this.cancelWarp();
+    if (this._swoopState) this.finishIntro();
 
     const isDesktopSplit = window.innerWidth >= 900;
     const monumentCenter = place.position.clone().add(new THREE.Vector3(0, 3.6, 0));
@@ -660,7 +727,7 @@ export class Player {
     this.keys.clear();
     this.clearDestination();
 
-    const dur = CITADEL_CONFIG.reducedMotion ? 0.25 : CITADEL_CONFIG.inspectTransitionDuration;
+    const dur = CITADEL_CONFIG.reducedMotion ? 0 : CITADEL_CONFIG.inspectTransitionDuration;
     gsap.to(this._inspectState, {
       blend: 1,
       duration: dur,
@@ -782,7 +849,7 @@ export class Player {
     if (desiredDir.lengthSq() > 0.0001) {
       if (this.destination) this.clearDestination();
       wantsMove = true;
-      const maxSpeed = this.sprinting ? 14.5 : 8.4;
+      const maxSpeed = this.sprinting ? GAIT.Run.speed : GAIT.Walk.speed;
       targetVel.copy(desiredDir).normalize().multiplyScalar(maxSpeed);
     } else if (this.destination) {
       const diff = this.destination.clone().sub(this.group.position);
@@ -795,7 +862,7 @@ export class Player {
       } else {
         wantsMove = true;
         this.sprinting = dist > 14;
-        const maxSpeed = this.sprinting ? 13.4 : 8.8;
+        const maxSpeed = this.sprinting ? GAIT.Run.speed : GAIT.Walk.speed;
         targetVel.copy(diff).normalize().multiplyScalar(maxSpeed);
       }
     }
@@ -804,19 +871,27 @@ export class Player {
     const accel = wantsMove ? 11.5 : 13.0;
     this.velocity.lerp(targetVel, 1 - Math.exp(-delta * accel));
 
-    const speed = this.velocity.length();
-    this.moving = speed > 0.35;
-
-    if (this.moving) {
-      const stepVec = this.velocity.clone().multiplyScalar(delta);
-      const moved = this.moveWithSlide(stepVec);
-      if (!moved && this.destination) {
-        this.clearDestination();
+    this._previousPosition.copy(this.group.position);
+    if (this.velocity.lengthSq() > 0.01) {
+      if (!this.moveWithSlide(this.velocity.clone().multiplyScalar(delta))) {
+        if (this.destination) this.clearDestination();
         this.velocity.set(0, 0, 0);
       }
+    }
+    // Measure the actual slide along the wall, not the requested velocity.
+    const speed = this._previousPosition.distanceTo(this.group.position) / Math.max(delta, 0.0001);
+    this.moving = speed > 0.35;
+    this.sprinting = speed > (this.activeAction === this.actions.Run ? 4.6 : 5.3);
+    const clip = !this.moving ? 'Idle' : this.sprinting ? 'Run' : 'Walk';
+    const clipSpeed = this.moving ? speed / GAIT[clip].contactSpeed : 1;
+
+    if (this.moving) {
+      this.characterGroup.position.y = 0;
+      this.characterGroup.rotation.y = 0;
 
       // Compute yaw turn rate & apply subtle athletic lean/banking into curves
-      const targetYaw = Math.atan2(this.velocity.x, this.velocity.z);
+      const targetYaw = Math.atan2(this.group.position.x - this._previousPosition.x,
+        this.group.position.z - this._previousPosition.z);
       const prevYaw = this.group.rotation.y;
       const nextYaw = this.turnAngle(prevYaw, targetYaw, 1 - Math.exp(-delta * 13.5));
       const yawDelta = Math.atan2(Math.sin(nextYaw - prevYaw), Math.cos(nextYaw - prevYaw));
@@ -835,8 +910,8 @@ export class Player {
       );
 
       // Rhythmic wet-asphalt footstep ripple emitter beneath alternating boots
-      const stepFreq = this.sprinting ? 11.8 : 7.8;
-      this.stepPhase += delta * stepFreq;
+      const cycle = this.actions[clip]?.getClip().duration || 1;
+      this.stepPhase += delta * clipSpeed * Math.PI * 2 / cycle;
       const sign = Math.sin(this.stepPhase) >= 0 ? 1 : -1;
       if (sign !== this.lastStepSign) {
         this.lastStepSign = sign;
@@ -849,7 +924,7 @@ export class Player {
           this.sprinting ? 1.25 : 0.78
         );
       }
-      this.headBobPhase += delta * (this.sprinting ? 12.2 : 7.6);
+      this.headBobPhase = this.stepPhase;
     } else {
       // Subtle idle breathing & tactical look-around poise
       this.idleTime += delta;
@@ -867,9 +942,9 @@ export class Player {
     }
 
     // Dynamic armor emissive & diegetic reticle response during Sprint
-    const normSpeed = THREE.MathUtils.clamp(speed / 14.5, 0, 1);
+    const normSpeed = THREE.MathUtils.clamp(speed / GAIT.Run.speed, 0, 1);
     if (this.reticleUniforms) {
-      this.reticleUniforms.uTime.value = time;
+      this.reticleUniforms.uTime.value = CITADEL_CONFIG.reducedMotion ? 0 : time;
       this.reticleUniforms.uSpeed.value = normSpeed;
     }
     const emissiveBoost = this.sprinting && this.moving ? 1.48 : 1.0;
@@ -900,28 +975,15 @@ export class Player {
     }
 
     if (this.mixer) {
-      const clipSpeed = this.sprinting ? 1.15 : 1.0;
-      this.mixer.timeScale = clipSpeed;
-      this.mixer.update(delta);
-      const clip = !this.moving ? 'Idle' : this.sprinting ? 'Run' : 'Walk';
       this.switchAnimation(clip);
+      this.activeAction?.setEffectiveTimeScale(clipSpeed);
+      this.mixer.update(delta);
     }
   }
 
   updateCamera(delta) {
     if (this.cameraMode === 'intro') {
-      // Slow sweeping architectural cinema crane orbit around the live 3D Citadel behind the boot screen
-      const orbitSpeed = CITADEL_CONFIG.reducedMotion ? 0.04 : 0.13;
-      this.introAngle += delta * orbitSpeed;
-      const radius = 34;
-      const targetPos = new THREE.Vector3(
-        Math.sin(this.introAngle) * radius,
-        15.8 + Math.sin(this.introAngle * 1.4) * 2.2,
-        Math.cos(this.introAngle) * radius
-      );
-      this.camera.position.lerp(targetPos, 1 - Math.exp(-delta * 3.5));
-      this.currentLookAt.set(0, 5.2, 0);
-      this.camera.lookAt(this.currentLookAt);
+      this.frameIntro();
       return;
     }
 
@@ -931,7 +993,7 @@ export class Player {
 
     if (this.cameraMode === 'inspect' && this._inspectState) {
       const st = this._inspectState;
-      const orbitRate = CITADEL_CONFIG.reducedMotion ? 0.03 : 0.16;
+      const orbitRate = CITADEL_CONFIG.reducedMotion ? 0 : 0.09;
       st.angle += delta * orbitRate;
 
       const idealPos = new THREE.Vector3(
@@ -956,7 +1018,7 @@ export class Player {
     const smoothing = 1 - Math.exp(-delta * 8.2);
     this.target.lerp(this.group.position, 1 - Math.exp(-delta * 11));
 
-    const zoomOut = this.sprinting && this.moving ? 1.1 : this.moving ? 0.3 : 0;
+    const zoomOut = CITADEL_CONFIG.reducedMotion ? 0 : this.sprinting && this.moving ? 1.1 : this.moving ? 0.3 : 0;
     const dist = this.cameraDistance + zoomOut;
     const pitch = THREE.MathUtils.clamp(this.cameraPitch - this.terminalTilt * 0.45, 0.14, 0.78);
 
@@ -984,47 +1046,81 @@ export class Player {
 
     this.camera.position.lerp(desiredCamPos, smoothing);
     this.currentLookAt.lerp(desiredLookAt, smoothing);
+    // Probe the same collision volumes used by the operative. Lift the lens
+    // into an overhead view at near contact rather than clipping the avatar.
+    const steps = Math.ceil(this.camera.position.distanceTo(this.currentLookAt) / 0.42);
+    for (let i = 1; i <= steps; i++) {
+      this._sightline.lerpVectors(this.currentLookAt, this.camera.position, i / steps);
+      if (this.free(this._sightline)) continue;
+      this.camera.position.lerpVectors(this.currentLookAt, this.camera.position, Math.max(0.6, i - 1) / steps);
+      this.camera.position.y = Math.max(this.camera.position.y, this.currentLookAt.y + 3.8 - i * 0.36);
+      break;
+    }
     this.camera.lookAt(this.currentLookAt);
   }
 
-  // Dramatic portal dive into a monument's core before switching into its Dedicated 3D Realm
+  cancelPortalDive() {
+    const dive = this._dive;
+    if (!dive) return;
+    this._dive = null;
+    gsap.killTweensOf(dive);
+    this.camera.position.copy(dive.returnPos);
+    this.currentLookAt.copy(dive.returnLook);
+    this.camera.lookAt(this.currentLookAt);
+    this.camera.fov = CITADEL_CONFIG.baseFov;
+    this.camera.updateProjectionMatrix();
+    this.cameraMode = 'thirdPerson';
+    this.engine?.setSpeedPulse?.(0);
+    dive.resolve();
+  }
+
+  // Hold on the centre of the monument until the matching iris has closed.
+  // The host can cancel even after this promise resolves to restore the pose.
   portalDive(place, duration = 0.55) {
-    if (!place || !place.position || CITADEL_CONFIG.reducedMotion) return Promise.resolve();
-    this.clearDestination();
-    this.keys.clear();
-    const prevMode = this.cameraMode;
+    if (!place?.position) return Promise.resolve();
+    this.cancelPortalDive();
+    this.cancelWarp();
+    if (this.cameraIntroPhase || this._swoopState) this.finishIntro();
+    this.stopMoving();
+    const inspecting = this._inspectState || this._viewOffsetRatio > 0;
+    this.exitInspect(true);
+    gsap.killTweensOf(this, '_viewOffsetRatio');
+    this._viewOffsetRatio = 0;
+    this.camera.clearViewOffset();
+    if (CITADEL_CONFIG.reducedMotion) {
+      if (inspecting) this.finishIntro();
+      return Promise.resolve();
+    }
     this.cameraMode = 'portal';
 
     const startPos = this.camera.position.clone();
     const targetCore = place.position.clone().add(new THREE.Vector3(0, 4.0, 0));
-    const diveEnd = startPos.clone().lerp(targetCore, 0.72);
+    const length = startPos.distanceTo(targetCore);
+    const diveEnd = targetCore.clone().lerp(startPos, Math.min(0.85, 6.5 / Math.max(0.1, length)));
     const startLook = this.currentLookAt.clone();
-    const baseFov = CITADEL_CONFIG.baseFov;
-    const peakFov = CITADEL_CONFIG.portalPeakFov;
+    const startFov = this.camera.fov;
 
     return new Promise((resolve) => {
-      const st = { t: 0 };
+      const st = this._dive = {
+        t: 0,
+        returnPos: inspecting ? this.computeThirdPersonCamPos() : startPos,
+        returnLook: inspecting ? this.group.position.clone().add(new THREE.Vector3(0, 2, 0)) : startLook,
+        resolve,
+      };
       gsap.to(st, {
         t: 1,
         duration,
-        ease: 'power3.in',
+        ease: 'sine.inOut',
         onUpdate: () => {
           this.camera.position.lerpVectors(startPos, diveEnd, st.t);
+          this.camera.position.y += Math.min(6, length * 0.1) * Math.sin(st.t * Math.PI);
           this.currentLookAt.lerpVectors(startLook, targetCore, Math.min(1, st.t * 1.4));
           this.camera.lookAt(this.currentLookAt);
-          this.camera.fov = baseFov + (peakFov - baseFov) * st.t;
+          this.camera.fov = THREE.MathUtils.lerp(startFov, CITADEL_CONFIG.baseFov, st.t);
           this.camera.updateProjectionMatrix();
-          this.engine?.setSpeedPulse?.(st.t * 1.25);
+          this.engine?.setSpeedPulse?.(0.36 * Math.sin(st.t * Math.PI));
         },
-        onComplete: () => {
-          this.camera.fov = baseFov;
-          this.camera.updateProjectionMatrix();
-          this.engine?.setSpeedPulse?.(0);
-          // Snap back gently behind operative when returning from realm later
-          this.cameraMode = prevMode === 'intro' ? 'thirdPerson' : 'thirdPerson';
-          this.cameraIntroPhase = false;
-          resolve();
-        },
+        onComplete: resolve,
       });
     });
   }
@@ -1037,7 +1133,9 @@ export class Player {
   }
 
   update(delta, time = 0) {
+    if (this._swoopState && this.touch.size) this.finishIntro();
     if (this.cameraMode === 'thirdPerson') {
+      if ((this.keys.size || this.touch.size || this.destination || this.moving) && !this.canMove()) this.stopMoving();
       this.updateMovement(delta, time);
     } else if (this.mixer) {
       this.mixer.update(delta);

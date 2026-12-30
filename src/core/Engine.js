@@ -211,7 +211,7 @@ const CinematicPostShader = {
       }
 
       // Soft optical lens vignette (never darkens edges harshly)
-      float vig = smoothstep(1.02, 0.34, dist);
+      float vig = 1.0 - smoothstep(0.34, 1.02, dist);
       col *= mix(1.0 - uVignette, 1.0, vig);
 
       gl_FragColor = vec4(max(col, 0.0), 1.0);
@@ -226,10 +226,10 @@ export class Engine {
     this.preset = QUALITY_PRESETS[this.qualityTier] || QUALITY_PRESETS.ultra;
     this.highQuality = this.qualityTier !== 'eco';
 
-    this.clock = new THREE.Clock();
+    this.clock = new THREE.Timer();
     this.netrunnerVision = false;
     this._visionWaveActive = false;
-    this.fps = 60;
+    this.fps = 0;
     this._frameCount = 0;
     this._fpsAccum = 0;
     this._rafId = null;
@@ -248,6 +248,7 @@ export class Engine {
     );
 
     // Active render targets (swapped seamlessly by RealmManager without creating a 2nd WebGLRenderer!)
+    this.scene.userData.viewer = this.camera.position;
     this.activeScene = this.scene;
     this.activeCamera = this.camera;
 
@@ -287,6 +288,12 @@ export class Engine {
   setActiveScene(scene, camera) {
     this.activeScene = scene || this.scene;
     this.activeCamera = camera || this.camera;
+    if (this.filmPass) {
+      const fx = this.filmPass.uniforms;
+      gsap.killTweensOf(fx.uVision);
+      fx.uVision.value = this.activeScene === this.scene && this.netrunnerVision ? 1 : 0;
+      fx.uWaveActive.value = 0;
+    }
 
     // Ensure realm scenes also receive our studio PMREM environment map for crisp metallic reflections
     if (this.envRT && !this.activeScene.environment) {
@@ -338,7 +345,9 @@ export class Engine {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.shadowMap.enabled = this.preset.shadows;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    // Accumulate reflection, optional depth pass, scene and compositor in a single frame.
+    this.renderer.info.autoReset = false;
     this.renderer.toneMapping =
       typeof THREE.AgXToneMapping !== 'undefined'
         ? THREE.AgXToneMapping
@@ -355,7 +364,7 @@ export class Engine {
     }
 
     const pmrem = new THREE.PMREMGenerator(this.renderer);
-    pmrem.compileEquirectangularShader();
+
 
     const envScene = new THREE.Scene();
     envScene.background = new THREE.Color('#040912');
@@ -392,7 +401,7 @@ export class Engine {
           col += vec3(0.75, 0.88, 1.0) * keyGlint * 1.45;    // Crisp overhead moonlight softbox
           col += vec3(0.38, 0.78, 0.98) * rimGlint * 0.95;   // Cool architectural rim
           col += vec3(0.0, 0.65, 0.38) * eastGlow * 0.65;
-          col += vec3(0.50, 0.24, 0.90) * northGlow * 0.65;
+          col += vec3(0.16, 0.42, 0.56) * northGlow * 0.52;
           col += vec3(0.95, 0.52, 0.14) * westGlow * 0.62;
           col += vec3(0.14, 0.62, 0.90) * southGlow * 0.58;
           gl_FragColor = vec4(col, 1.0);
@@ -407,13 +416,14 @@ export class Engine {
         new THREE.BoxGeometry(scale[0], scale[1], scale[2]),
         new THREE.MeshBasicMaterial({ color })
       );
+      m.material.color.multiplyScalar(3.2);
       m.position.set(pos[0], pos[1], pos[2]);
       m.rotation.y = rotY;
       envScene.add(m);
     };
     addCard('#e6f4ff', [8, 15, 7], [6.5, 0.4, 6.5], 0.0);
     addCard('#00ff88', [15, 4.0, -8], [0.4, 6.0, 4.5], 0.3);
-    addCard('#a855f7', [-6, 5.2, -15], [5.8, 4.4, 0.4], 0.0);
+    addCard('#acebff', [-6, 5.2, -15], [1.4, 8.5, 0.4], 0.0);
     addCard('#ffa040', [-15, 3.2, 6], [0.4, 4.2, 5.4], -0.2);
     addCard('#38bdf8', [11, 3.8, 12], [4.6, 3.8, 0.4], -0.5);
 
@@ -433,20 +443,13 @@ export class Engine {
   }
 
   disposePostProcessing() {
-    if (this.bloomPass) {
-      this.bloomPass.dispose?.();
-      this.bloomPass = null;
-    }
     if (this.composer) {
-      this.composer.dispose?.();
+      for (const pass of this.composer.passes) pass.dispose?.();
+      this.composer.dispose();
       this.composer = null;
     }
-    if (this.renderTarget) {
-      this.renderTarget.dispose();
-      this.renderTarget = null;
-    }
+    this.bloomPass = this.renderTarget = null;
     if (this.depthTarget) {
-      this.depthTarget.depthTexture?.dispose();
       this.depthTarget.dispose();
       this.depthTarget = null;
     }
@@ -481,6 +484,10 @@ export class Engine {
     this.depthTarget.depthTexture = depthTex;
 
     this.composer = new EffectComposer(this.renderer, this.renderTarget);
+    // EffectComposer otherwise multiplies the supplied drawing-buffer dimensions by DPR again.
+    this.composer.setSize(window.innerWidth, window.innerHeight);
+    // Only the geometry pass needs multisampling. The write buffer carries full-screen passes.
+    this.composer.writeBuffer.samples = 0;
     this.renderPass = new RenderPass(this.activeScene, this.activeCamera);
     this.composer.addPass(this.renderPass);
 
@@ -500,7 +507,7 @@ export class Engine {
     this.filmPass.uniforms.uFilmGrain.value = CITADEL_CONFIG.filmGrain;
     this.filmPass.uniforms.uVignette.value = CITADEL_CONFIG.vignetteStrength;
     this.filmPass.uniforms.uCA.value = CITADEL_CONFIG.chromaticAberration;
-    this.filmPass.uniforms.uVision.value = this.netrunnerVision ? 1.0 : 0.0;
+    this.filmPass.uniforms.uVision.value = this.activeScene === this.scene && this.netrunnerVision ? 1.0 : 0.0;
     this.composer.addPass(this.filmPass);
 
     this.composer.addPass(new OutputPass());
@@ -693,7 +700,7 @@ export class Engine {
   onVisibilityChange() {
     this._paused = document.hidden;
     if (!this._paused) {
-      this.clock.getDelta();
+      this.clock.reset();
     }
   }
 
@@ -719,19 +726,22 @@ export class Engine {
     this.disposePostProcessing();
     this.envRT?.dispose();
     this.depthMaterial?.dispose();
+    this.clock.dispose();
     this.renderer.dispose();
   }
 
   start() {
-    const loop = () => {
+    const loop = (timestamp) => {
       this._rafId = requestAnimationFrame(loop);
       if (this._paused) return;
 
-      const delta = Math.min(this.clock.getDelta(), 0.05);
-      const time = this.clock.getElapsedTime();
+      this.clock.update(timestamp);
+      const frameTime = this.clock.getDelta();
+      const delta = Math.min(frameTime, 0.05);
+      const time = this.clock.getElapsed();
 
       this._frameCount += 1;
-      this._fpsAccum += delta;
+      this._fpsAccum += frameTime;
       if (this._fpsAccum >= 0.5) {
         this.fps = Math.round(this._frameCount / this._fpsAccum);
         this._frameCount = 0;
@@ -742,11 +752,13 @@ export class Engine {
         callback(delta, time);
       }
 
+      this.renderer.info.reset();
       if (this.composer && this.filmPass) {
         const u = this.filmPass.uniforms;
-        u.uTime.value = time;
+        u.uTime.value = CITADEL_CONFIG.reducedMotion ? 0 : time;
 
-        const needsDepth = u.uVision.value > 0.002 || u.uWaveActive.value > 0.002 || this._visionWaveActive;
+        const inCity = this.activeScene === this.scene;
+        const needsDepth = inCity && (u.uVision.value > 0.002 || u.uWaveActive.value > 0.002 || this._visionWaveActive);
         if (needsDepth && this.depthTarget) {
           this.activeCamera.updateMatrixWorld();
           u.uInvProjection.value.copy(this.activeCamera.projectionMatrixInverse);
@@ -762,7 +774,7 @@ export class Engine {
           this.renderer.setRenderTarget(prevTarget);
         }
 
-        this.composer.render();
+        this.composer.render(delta);
       } else {
         this.renderer.render(this.activeScene, this.activeCamera);
       }

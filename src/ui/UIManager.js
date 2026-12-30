@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 import { UI_COPY } from '../data/portfolioData.js';
 import { CITADEL_CONFIG } from '../config/citadelConfig.js';
 import { HackerTerminal } from './HackerTerminal.js';
@@ -35,7 +35,8 @@ export class UIManager {
     this.highQuality = qualityTier !== 'eco';
     this.onToggleQuality = onToggleQuality;
 
-    this.lang = localStorage.getItem('portfolioLang') || 'en';
+    const savedLang = localStorage.getItem('portfolioLang');
+    this.lang = savedLang === 'it' || savedLang === 'en' ? savedLang : navigator.language.startsWith('it') ? 'it' : 'en';
     this.visited = new Set();
     this.activeFilter = 'all';
     this.archiveExpanded = false;
@@ -50,9 +51,6 @@ export class UIManager {
     this.hoveredRadarPlace = null;
     this.realmManager = null;
 
-    this.raycaster = new THREE.Raycaster();
-    this.pointerNdc = new THREE.Vector2();
-    this._projVec = new THREE.Vector3();
     this._visionLabelEls = new Map();
     this._trafficBlipPool = [];
     this._trafficFrame = 0;
@@ -72,6 +70,11 @@ export class UIManager {
     this.visionLabelsContainer = document.querySelector('#visionLabels');
     this.openTerminalBtn = document.querySelector('#openTerminal');
     this.missionText = document.querySelector('#missionText');
+    this.mapQuery = matchMedia('(max-width:780px), (pointer:coarse), (max-height:560px)');
+    this.mapQuery.addEventListener('change', () => {
+      this.toggleMap(false);
+      if (!this.nearbyPlace) this.missionText.textContent = this.defaultMission();
+    });
     this.interactionPrompt = document.querySelector('#interactionPrompt');
     this.nearbyName = document.querySelector('#nearbyName');
     this.toast = document.querySelector('#toast');
@@ -147,11 +150,29 @@ export class UIManager {
       city: this.city,
       player: this.player,
     });
-    this.startBootMatrix();
-    this.animateBootConsole();
     this.setupListeners();
     this.applyLanguage(false);
-    this.scheduleIdleRenderPreload();
+  }
+
+  attachRuntime({ engine, city, camera, player, THREE }) {
+    Object.assign(this, { engine, city, camera, player, THREE });
+    Object.assign(this.terminal, { engine, city, player });
+    this.raycaster = new THREE.Raycaster();
+    this.pointerNdc = new THREE.Vector2();
+    this._projVec = new THREE.Vector3();
+  }
+
+  showIntro() {
+    this.terminal?.close();
+    this.introScreen.classList.remove('hidden', 'exiting');
+    this.introScreen.inert = false;
+    document.body.classList.remove('hud-revealed', 'citadel-entered', 'map-open');
+    this.player?.setIntroPhase(true);
+    this.toggleMap(false);
+    if (document.body.dataset.runtime !== 'ready') {
+      this.coreReady = false;
+      this.enterWorldBtn.disabled = true;
+    }
   }
 
   // Keep --top-hud-h synced so .toast and .district-announcement NEVER overlap .top-hud
@@ -167,79 +188,6 @@ export class UIManager {
       this._hudRO.observe(this.topHud);
     }
     window.addEventListener('resize', sync);
-  }
-
-  // Preload all project renders lazily in browser idle time so Directory / Dossier never flash black boxes
-  scheduleIdleRenderPreload() {
-    const urls = [...this.projects, ...this.archiveProjects].map((p) => p.render).filter(Boolean);
-    const preload = () => {
-      urls.forEach((src) => {
-        const img = new Image();
-        img.decoding = 'async';
-        img.src = src;
-      });
-    };
-    if (typeof requestIdleCallback !== 'undefined') {
-      requestIdleCallback(preload, { timeout: 3500 });
-    } else {
-      setTimeout(preload, 1200);
-    }
-  }
-
-  animateBootConsole() {
-    const lines = document.querySelectorAll('#bootConsole .boot-line');
-    if (!lines.length || CITADEL_CONFIG.reducedMotion) {
-      lines.forEach((l) => l.classList.add('typed'));
-      return;
-    }
-    lines.forEach((line, idx) => {
-      setTimeout(() => {
-        line.classList.add('typed');
-      }, 140 + idx * 240);
-    });
-  }
-
-  startBootMatrix() {
-    const canvas = document.querySelector('#bootMatrix');
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    const glyphs = '01∀∃λ⊢□◇→∧∨MERIDIANAXIOMLEAN4';
-    const fontSize = 14;
-    let drops = [];
-
-    const resize = () => {
-      canvas.width = window.innerWidth;
-      canvas.height = window.innerHeight;
-      const cols = Math.ceil(canvas.width / fontSize);
-      drops = Array.from({ length: cols }, () => Math.random() * -35);
-    };
-    resize();
-    this._bootMatrixResize = resize;
-    window.addEventListener('resize', resize);
-
-    const intervalMs = CITADEL_CONFIG.reducedMotion ? 160 : 58;
-    this._bootMatrixTimer = setInterval(() => {
-      if (this.introScreen?.classList.contains('hidden')) {
-        clearInterval(this._bootMatrixTimer);
-        window.removeEventListener('resize', resize);
-        return;
-      }
-      ctx.fillStyle = 'rgba(3, 6, 10, 0.16)';
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.font = `600 ${fontSize}px "JetBrains Mono", monospace`;
-      for (let i = 0; i < drops.length; i++) {
-        const ch = glyphs[Math.floor(Math.random() * glyphs.length)];
-        const isViolet = i % 7 === 0;
-        ctx.fillStyle = isViolet ? 'rgba(168, 85, 247, 0.50)' : 'rgba(0, 255, 102, 0.36)';
-        ctx.fillText(ch, i * fontSize, drops[i] * fontSize);
-        if (drops[i] * fontSize > canvas.height && Math.random() > 0.975) {
-          drops[i] = 0;
-        }
-        drops[i] += 0.85;
-      }
-    }, intervalMs);
   }
 
   // Cyber glyph-decode micro-animation (~200ms) for live EN <-> IT swaps & sector banners
@@ -271,7 +219,7 @@ export class UIManager {
 
   toggleVision() {
     if (!this.engine) return false;
-    const origin = this.player?.group?.position?.clone?.() || new THREE.Vector3(0, 1.4, 13.8);
+    const origin = this.player?.group?.position?.clone?.() || new this.THREE.Vector3(0, 1.4, 13.8);
     origin.y += 1.4;
     const active = this.engine.toggleNetrunnerVision(origin);
     this.player?.setVisionState?.(active);
@@ -285,7 +233,7 @@ export class UIManager {
       this.visionLabelsContainer.setAttribute('aria-hidden', String(!active));
     }
     this.audio.playVisionSonar?.(active);
-    this.showToast(active ? 'NETRUNNER 3D VISION // SCAN WAVE ENGAGED' : 'OPTICS // AGX PHOTOREAL NOIR');
+    this.showToast(this.lang === 'it' ? (active ? 'Vision attiva' : 'Vision disattivata') : (active ? 'Vision on' : 'Vision off'));
     return active;
   }
 
@@ -308,7 +256,7 @@ export class UIManager {
     if (this.qualityToggle) this.glyphDecodeElement(this.qualityToggle, label, 170);
     if (this.popQualityState) this.popQualityState.textContent = label;
     document.body.dataset.quality = tier;
-    this.showToast(`GFX PRESET // ${label} (LIVE HOT-SWAP)`);
+    if (!this.realmManager?.isActive()) this.showToast(label);
   }
 
   // Called as soon as Phase A critical core mounts (<2s) -> unlocks ./ENTER_CITADEL immediately!
@@ -316,7 +264,7 @@ export class UIManager {
     if (this.coreReady) return;
     this.coreReady = true;
     if (this.enterWorldBtn) this.enterWorldBtn.disabled = false;
-    if (this.introDirBtn) this.introDirBtn.disabled = false;
+    this.enterWorldBtn.removeAttribute('aria-busy');
     if (this.introLoader) this.introLoader.classList.add('ready');
   }
 
@@ -324,9 +272,7 @@ export class UIManager {
     const clamped = Math.max(0, Math.min(100, Math.round(pct)));
     if (this.loaderPct) this.loaderPct.textContent = `${clamped}%`;
     if (this.loaderFill) this.loaderFill.style.width = `${clamped}%`;
-    if (stageText && this.loaderStage) {
-      this.loaderStage.textContent = stageText;
-    }
+    if (stageText && this.loaderStage) this.loaderStage.title = stageText;
 
     // Update discreet background streaming indicator once user is inside the 3D world
     if (this.streamBadge) {
@@ -362,11 +308,12 @@ export class UIManager {
   }
 
   enterWorldImmediate() {
+    if (!this.coreReady || !this.player) return;
     if (this.introScreen && !this.introScreen.classList.contains('hidden')) {
+      this.introScreen.inert = true;
       this.introScreen.classList.add('hidden');
       this.introScreen.classList.remove('exiting');
-      this.player.cameraIntroPhase = false;
-      this.player.cameraMode = 'thirdPerson';
+      this.player.finishIntro();
       document.body.classList.add('hud-revealed', 'citadel-entered');
     }
   }
@@ -385,25 +332,30 @@ export class UIManager {
   }
 
   enterWorld() {
-    if (!this.introScreen || this.introScreen.classList.contains('hidden')) return;
-
-    // 1. Trigger clip-path + glitch-out exit animation on intro overlay
-    this.engine?.triggerGlitch?.(0.55, 0.38);
+    if (!this.coreReady || !this.player || this.introScreen.inert) return;
+    this.navigation?.open('base');
+    this.introScreen.inert = true;
     this.introScreen.classList.add('exiting');
-    setTimeout(() => {
+    this.canvas.focus({ preventScroll: true });
+    const finish = () => {
+      if (!this.introScreen.inert) return;
       this.introScreen.classList.add('hidden');
       this.introScreen.classList.remove('exiting');
-    }, CITADEL_CONFIG.reducedMotion ? 80 : 620);
+      document.body.classList.add('citadel-entered', 'hud-revealed');
+    };
+    this.player.startIntroSwoop(finish);
+  }
 
-    // 2. Launch continuous Catmull-Rom crane dive into third-person operative view + staggered HUD reveal!
-    this.player.startIntroSwoop(() => {
-      document.body.classList.add('citadel-entered');
-      this.showToast(this.t().welcomeToast);
-    });
-    // Start staggered HUD entry slightly before swoop settles (60ms cadence via CSS vars)
-    setTimeout(() => {
-      document.body.classList.add('hud-revealed');
-    }, CITADEL_CONFIG.reducedMotion ? 40 : 420);
+  defaultMission() {
+    if (this.visited.size >= this.projects.length) return this.t().allExploredMission;
+    if (!this.mapQuery.matches) return this.t().defaultMission;
+    return this.lang === 'it' ? 'Apri la mappa e tocca un segnale.' : 'Open the map and tap a beacon.';
+  }
+
+  toggleMap(open = !document.body.classList.contains('map-open')) {
+    if (open && this.hudCompact) this.toggleHudCompact();
+    document.body.classList.toggle('map-open', open);
+    document.querySelector('#mobileMap').setAttribute('aria-expanded', String(open));
   }
 
   toggleHudCompact() {
@@ -432,7 +384,7 @@ export class UIManager {
     if (!this.minimapPins) return;
     this.minimapPins.innerHTML = '';
 
-    const toNumPct = (val) => THREE.MathUtils.clamp(50 + (val / 50) * 44, 6, 94);
+    const toNumPct = (val) => clamp(50 + (val / 50) * 44, 6, 94);
     const visiblePlaces = [...this.projects, this.infoPlace];
 
     visiblePlaces.forEach((place) => {
@@ -481,7 +433,7 @@ export class UIManager {
     const isVisited = this.visited.has(place.id);
     const signal = place.holoSignal || (place.id === 'info' ? 'ENGINEER DOSSIER' : '');
     this.miniTooltip.innerHTML = `<strong>${place.short}</strong><span>${signal}${isVisited ? ' · ✓' : ''}</span>`;
-    this.miniTooltip.style.left = `${THREE.MathUtils.clamp(px, 24, 76)}%`;
+    this.miniTooltip.style.left = `${clamp(px, 24, 76)}%`;
     this.miniTooltip.style.top = pz > 68 ? `${pz - 16}%` : `${pz + 14}%`;
     this.miniTooltip.style.borderColor = place.colorHex;
     this.miniTooltip.hidden = false;
@@ -489,8 +441,8 @@ export class UIManager {
 
   updateMiniTrajectory() {
     if (!this.miniTrajSvg || !this.miniTrajLine || !this.hoveredRadarPlace) return;
-    const px = THREE.MathUtils.clamp(50 + (this.player.group.position.x / 50) * 44, 4, 96);
-    const pz = THREE.MathUtils.clamp(50 + (this.player.group.position.z / 50) * 44, 4, 96);
+    const px = clamp(50 + (this.player.group.position.x / 50) * 44, 4, 96);
+    const pz = clamp(50 + (this.player.group.position.z / 50) * 44, 4, 96);
     this.miniTrajLine.setAttribute('x1', px.toFixed(1));
     this.miniTrajLine.setAttribute('y1', pz.toFixed(1));
     this.miniTrajLine.setAttribute('x2', this.hoveredRadarPlace.px.toFixed(1));
@@ -500,7 +452,7 @@ export class UIManager {
   }
 
   refreshLiveStats() {
-    this.renderDirectoryCards();
+    if (this.directoryDialog.open) this.renderDirectoryCards();
     if (this.projectDialog.open && this.activeDialogProject) {
       this.populateProjectDialog(this.activeDialogProject);
     }
@@ -541,7 +493,6 @@ export class UIManager {
   }
 
   openArchiveVault() {
-    this.enterWorld();
     this.openDirectory();
     this.setArchiveExpanded(true, true);
     this.showToast(this.t().vaultToast);
@@ -551,6 +502,31 @@ export class UIManager {
     const copy = this.t();
     document.documentElement.lang = this.lang;
     const langUpper = this.lang.toUpperCase();
+    this.minimapPins?.querySelectorAll('[data-place-id]').forEach((pin) => {
+      const place = [...this.projects, this.infoPlace].find((item) => item.id === pin.dataset.placeId);
+      pin.setAttribute('aria-label', (this.lang === 'it' ? 'Vai a ' : 'Warp to ') + place.short);
+    });
+    const language = document.querySelector('#introLang');
+    language.textContent = this.lang === 'it' ? 'EN' : 'IT';
+    language.setAttribute('aria-label', this.lang === 'it' ? 'English' : 'Italiano');
+    document.querySelectorAll('[data-it][data-en]').forEach((el) => {
+      el.textContent = el.dataset[this.lang];
+    });
+    document.querySelectorAll('[data-cv]').forEach((el) => {
+      el.href = this.lang === 'it' ? './Antonio_Fallea_CV_IT.pdf' : './Antonio_Fallea_CV.pdf';
+    });
+    this.canvas.setAttribute('aria-label', this.lang === 'it' ? 'Scena 3D interattiva' : 'Interactive 3D scene');
+    for (const [id, it, en] of [
+      ['closeProjectDialog', 'Chiudi scheda', 'Close project details'],
+      ['closeInfoDialog', 'Chiudi profilo', 'Close profile'],
+      ['closeDirectoryDialog', 'Chiudi progetti', 'Close projects'],
+      ['realmPrevBtn', 'Mondo precedente', 'Previous world'],
+      ['realmNextBtn', 'Mondo successivo', 'Next world'],
+      ['realmLangBtn', 'Cambia lingua', 'Change language'],
+      ['realmQualityBtn', 'Qualità grafica', 'Graphics quality'],
+      ['exploreTouch', 'Esplora monumento', 'Explore monument'],
+      ['terminalInput', 'Comando', 'Shell command'],
+    ]) document.getElementById(id)?.setAttribute('aria-label', this.lang === 'it' ? it : en);
     if (this.langToggle) {
       if (animateDecode) this.glyphDecodeElement(this.langToggle, langUpper, 170);
       else this.langToggle.textContent = langUpper;
@@ -596,14 +572,14 @@ export class UIManager {
       if (animateDecode) this.glyphDecodeElement(this.missionText, txt, 200);
       else this.missionText.textContent = txt;
     } else if (this.missionText) {
-      const txt = this.visited.size >= this.projects.length ? copy.allExploredMission : copy.defaultMission;
+      const txt = this.defaultMission();
       if (animateDecode) this.glyphDecodeElement(this.missionText, txt, 200);
       else this.missionText.textContent = txt;
       if (this.zoneName) {
         const activeDistrict = this.districts.find((d) => d.id === this.currentDistrict);
         const zText = activeDistrict
           ? activeDistrict.name[this.lang]
-          : this.player.group.position.length() < 14
+          : !this.player || this.player.group.position.length() < 14
             ? copy.baseCamp
             : copy.openWorld;
         if (animateDecode) this.glyphDecodeElement(this.zoneName, zText, 200);
@@ -611,7 +587,7 @@ export class UIManager {
       }
     }
 
-    this.renderDirectoryCards();
+    if (this.directoryDialog.open) this.renderDirectoryCards();
     if (this.archiveExpanded) this.renderArchiveList();
     if (this.projectDialog.open && this.activeDialogProject) {
       this.populateProjectDialog(this.activeDialogProject);
@@ -655,12 +631,13 @@ export class UIManager {
 
   // Editorial cursor-tracking specular spotlight & controlled 3D micro-tilt (max 4deg) on directory cards
   bindDirectoryCardMotion() {
-    if (!this.directoryGrid || CITADEL_CONFIG.reducedMotion) return;
+    if (!this.directoryGrid) return;
     const cards = this.directoryGrid.querySelectorAll('.dir-card');
     cards.forEach((card, idx) => {
       card.style.setProperty('--stagger-idx', String(idx));
       const img = card.querySelector('.dir-card-thumb img');
       this.attachBlurUpLoader(img);
+      if (CITADEL_CONFIG.reducedMotion) return;
 
       card.addEventListener('pointermove', (e) => {
         if (e.pointerType !== 'mouse') return;
@@ -685,6 +662,12 @@ export class UIManager {
   renderDirectoryCards() {
     if (!this.directoryGrid) return;
     const copy = this.t();
+    const focus = this.directoryGrid.contains(document.activeElement) ? document.activeElement.dataset : null;
+    document.querySelectorAll('.filter-pill').forEach((btn) => {
+      const current = btn.dataset.filter === this.activeFilter;
+      btn.classList.toggle('active', current);
+      btn.setAttribute('aria-pressed', String(current));
+    });
     const list =
       this.activeFilter === 'all'
         ? this.projects
@@ -697,7 +680,7 @@ export class UIManager {
         return `
           <article class="dir-card ${hasFork ? 'has-traction' : ''}" style="--card-accent: ${p.colorHex}">
             <div class="dir-card-thumb shimmer-box">
-              <img src="${p.render}" alt="${p.title[this.lang]}" decoding="async" />
+              <img src="${p.render}" alt="" loading="lazy" decoding="async" />
               <div class="dir-card-badges">
                 <span class="dir-idx">${p.index} · ${p.primaryLang}</span>
                 <div class="dir-badge-right">
@@ -713,10 +696,13 @@ export class UIManager {
               <p>${p.tagline[this.lang]}</p>
               <div class="dir-card-actions">
                 <button type="button" class="dir-btn primary" data-action="inspect" data-id="${p.id}">
-                  ${copy.inspectCard}
+                  ${this.lang === 'it' ? 'Scheda' : 'Details'}
                 </button>
-                <button type="button" class="dir-btn" data-action="warp" data-id="${p.id}">
-                  ${copy.warpCard}
+                <button type="button" class="dir-btn" data-runtime data-action="enter" data-id="${p.id}">
+                  ${this.lang === 'it' ? 'Entra in 3D' : 'Enter 3D'}
+                </button>
+                <button type="button" class="dir-btn" data-runtime data-action="warp" data-id="${p.id}">
+                  WARP
                 </button>
               </div>
             </div>
@@ -726,6 +712,9 @@ export class UIManager {
       .join('');
 
     this.bindDirectoryCardMotion();
+    if (focus?.id) {
+      this.directoryGrid.querySelector(`[data-action="${focus.action}"][data-id="${focus.id}"]`)?.focus({ preventScroll: true });
+    }
   }
 
   renderArchiveList() {
@@ -761,11 +750,18 @@ export class UIManager {
   }
 
   openInfoModal() {
+    this.navigation?.open('profile');
     this.audio.playClick();
     if (!this.infoDialog.open) this.infoDialog.showModal();
   }
 
   setupListeners() {
+    document.querySelector('#introProfile').addEventListener('click', () => this.openInfoModal());
+    document.querySelector('#introLang').addEventListener('click', () => this.toggleLanguage());
+    document.querySelector('#mobileMap').addEventListener('click', () => this.toggleMap());
+    document.querySelector('#dialogEnter').addEventListener('click', () => {
+      if (this.coreReady) this.enterProjectRealm(this.activeDialogProject);
+    });
     this.enterWorldBtn?.addEventListener('click', () => {
       this.audio.playClick();
       this.enterWorld();
@@ -773,7 +769,6 @@ export class UIManager {
 
     this.introDirBtn?.addEventListener('click', () => {
       this.audio.playClick();
-      this.enterWorld();
       this.openDirectory();
     });
 
@@ -860,7 +855,6 @@ export class UIManager {
       const proj = this.archiveProjects.find((p) => p.id === btn.dataset.archiveInspect);
       if (!proj) return;
       this.audio.playClick();
-      this.directoryDialog.close();
       this.openProject(proj);
     });
 
@@ -890,7 +884,7 @@ export class UIManager {
     this.projectDialog?.addEventListener('close', () => {
       document.body.classList.remove('inspect-3d-active');
       this.projectDialog.classList.remove('split-3d-mode');
-      this.player.exitInspect();
+      if (this.player?.cameraMode === 'inspect') this.player.exitInspect();
     });
 
     [this.projectDialog, this.directoryDialog, this.infoDialog].forEach((dlg) => {
@@ -902,7 +896,6 @@ export class UIManager {
     document.querySelector('#dialogWarp')?.addEventListener('click', () => {
       if (!this.activeDialogProject || !this.activeDialogProject.position) return;
       const target = this.activeDialogProject;
-      this.projectDialog.close();
       this.warpToPlace(target, false);
     });
 
@@ -924,8 +917,9 @@ export class UIManager {
       if (!btn) return;
       const proj = this.projects.find((p) => p.id === btn.dataset.id);
       if (!proj) return;
-      this.directoryDialog.close();
       if (btn.dataset.action === 'inspect') {
+        this.openProject(proj);
+      } else if (btn.dataset.action === 'enter') {
         this.enterProjectRealm(proj);
       } else {
         this.warpToPlace(proj, false);
@@ -934,10 +928,12 @@ export class UIManager {
 
     document.querySelector('#exploreTouch')?.addEventListener('click', () => this.exploreNearby());
     window.addEventListener('keydown', (e) => {
-      if (this.realmManager?.isActive()) return;
-      if (e.target && ['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
+      if (!this.coreReady || !this.player || this.realmManager?.isActive() || document.body.classList.contains('realm-loading')) return;
+      if (e.isComposing || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.repeat ||
+          e.target?.closest?.('input,textarea,select,[contenteditable],dialog,.hacker-terminal') ||
+          document.querySelector('dialog[open]')) return;
       if (this.player.cameraIntroPhase) {
-        if (e.code === 'Enter' && !this.enterWorldBtn.disabled) this.enterWorld();
+        if (e.code === 'Enter' && !e.target?.closest?.('button,a') && !this.enterWorldBtn.disabled) this.enterWorld();
         return;
       }
       if (e.code === 'Escape') {
@@ -946,6 +942,7 @@ export class UIManager {
           this.terminal.close();
           return;
         }
+        this.toggleMap(false);
         if (this.sysPopover && !this.sysPopover.hidden) this.toggleSysPopover(false);
         return;
       }
@@ -959,7 +956,8 @@ export class UIManager {
         this.toggleVision();
       } else if (e.code === 'KeyM' || e.code === 'KeyH') {
         e.preventDefault();
-        this.toggleHudCompact();
+        if (e.code === 'KeyM' && document.querySelector('#mobileMap').offsetWidth) this.toggleMap();
+        else this.toggleHudCompact();
       }
     });
 
@@ -967,9 +965,9 @@ export class UIManager {
       const dir = b.dataset.dir;
       const start = (e) => {
         e.preventDefault();
-        this.player.touch.add(dir);
+        this.player?.touch.add(dir);
       };
-      const end = () => this.player.touch.delete(dir);
+      const end = () => this.player?.touch.delete(dir);
       b.addEventListener('pointerdown', start);
       b.addEventListener('pointerup', end);
       b.addEventListener('pointerleave', end);
@@ -977,12 +975,19 @@ export class UIManager {
     });
 
     let dragging = false;
+    const cancelDrag = () => {
+      dragging = false;
+      this.canvas.classList.remove('dragging');
+      this.player?.touch.clear();
+    };
+    window.addEventListener('blur', cancelDrag);
+    window.addEventListener('pointercancel', cancelDrag);
     let lastX = 0;
     let lastY = 0;
     let totalDrag = 0;
 
     this.canvas.addEventListener('pointerdown', (e) => {
-      if (this.realmManager?.isActive() || this.player.cameraIntroPhase || e.button !== 0) return;
+      if (!this.player || this.realmManager?.isActive() || this.player.cameraIntroPhase || e.button !== 0) return;
       dragging = true;
       lastX = e.clientX;
       lastY = e.clientY;
@@ -991,7 +996,7 @@ export class UIManager {
     });
 
     this.canvas.addEventListener('pointermove', (e) => {
-      if (this.realmManager?.isActive() || this.player.cameraIntroPhase) return;
+      if (!this.player || this.realmManager?.isActive() || this.player.cameraIntroPhase) return;
 
       if (dragging) {
         const dx = e.clientX - lastX;
@@ -1067,9 +1072,14 @@ export class UIManager {
   }
 
   warpToPlace(place, openAfter = false) {
-    this.enterWorld();
+    if (!this.coreReady || !this.player) return;
+    this.navigation?.open('base');
+    this.projectDialog.close();
+    this.directoryDialog.close();
+    this.toggleMap(false);
+    this.enterWorldImmediate();
     this.audio.playWarp();
-    this.engine?.triggerGlitch?.(0.58, 0.3);
+    if (!CITADEL_CONFIG.reducedMotion) this.engine?.triggerGlitch?.(0.58, 0.3);
     this.showToast(this.t().warpedToast(place.short));
 
     // Parabolic high-speed spline flight -> monument awakening on landing!
@@ -1082,6 +1092,7 @@ export class UIManager {
   }
 
   openDirectory() {
+    this.navigation?.open('catalog');
     this.renderDirectoryCards();
     if (!this.directoryDialog.open) {
       this.directoryDialog.showModal();
@@ -1143,42 +1154,6 @@ export class UIManager {
       pin.classList.add('visited');
     }
 
-    this.showToast(this.t().discoveredToast(project.title[this.lang]));
-  }
-
-  // Subtle tabular-nums metric roll-up inside Dossier badges
-  animateDossierCounters() {
-    if (CITADEL_CONFIG.reducedMotion) return;
-    const pills = document.querySelectorAll('#dialogSignals .sig-pill');
-    pills.forEach((pill) => {
-      const text = pill.textContent;
-      const match = text.match(/(\d+(?:[.,]\d+)?)/);
-      if (!match) return;
-      const rawNum = match[1];
-      const numeric = parseFloat(rawNum.replace(',', '.'));
-      if (!Number.isFinite(numeric) || numeric <= 1 || numeric > 100000) return;
-
-      const decimals = rawNum.includes('.') ? rawNum.split('.')[1].length : rawNum.includes(',') ? rawNum.split(',')[1].length : 0;
-      const sep = rawNum.includes(',') ? ',' : '.';
-      const prefix = text.slice(0, match.index);
-      const suffix = text.slice(match.index + rawNum.length);
-      const start = performance.now();
-      const dur = 480;
-
-      // Preserve SVG child if fork pill
-      const hasSvg = Boolean(pill.querySelector('svg'));
-      if (hasSvg) return;
-
-      const tick = (now) => {
-        const p = Math.min(1, (now - start) / dur);
-        const eased = 1 - Math.pow(1 - p, 3);
-        const val = (numeric * eased).toFixed(decimals).replace('.', sep);
-        pill.textContent = `${prefix}${val}${suffix}`;
-        if (p < 1) requestAnimationFrame(tick);
-        else pill.textContent = text;
-      };
-      requestAnimationFrame(tick);
-    });
   }
 
   populateProjectDialog(project) {
@@ -1268,16 +1243,18 @@ export class UIManager {
     const warpBtn = document.querySelector('#dialogWarp');
     if (warpBtn) {
       warpBtn.hidden = !project.position;
+      document.querySelector('#dialogEnter').hidden = !project.pinned;
     }
   }
 
   openProject(project) {
     this.activeDialogProject = project;
-    this.markVisited(project);
+    this.navigation?.open('project', project.id);
     this.populateProjectDialog(project);
 
     // 3D-to-UI Inspection Mode for flagship 3D monuments on desktop (>= 900px)!
-    const canSplit3D = Boolean(project.position) && !this.player.cameraIntroPhase;
+    const canSplit3D = Boolean(this.coreReady && project.position && this.player && !this.player.cameraIntroPhase &&
+      !this.directoryDialog.open && !this.realmManager?.isActive() && window.innerWidth >= 900);
     if (canSplit3D) {
       this.projectDialog.classList.add('split-3d-mode');
       document.body.classList.add('inspect-3d-active');
@@ -1291,7 +1268,7 @@ export class UIManager {
     if (!this.projectDialog.open) {
       this.projectDialog.showModal();
     }
-    this.animateDossierCounters();
+    this.projectDialog.scrollTop = 0;
   }
 
   exploreNearby() {
@@ -1373,14 +1350,16 @@ export class UIManager {
       const onScreen = inFront && sx > 20 && sx < w - 20 && rawSy > -40 && rawSy < h + 20;
 
       if (!onScreen) {
+        el.tabIndex = -1;
         el.style.opacity = '0';
         el.style.pointerEvents = 'none';
         continue;
       }
 
-      const sy = THREE.MathUtils.clamp(rawSy, 136, h - 48);
+      el.tabIndex = 0;
+      const sy = clamp(rawSy, 136, h - 48);
       const halfW = Math.max(106, (el.offsetWidth || 180) * 0.5 + 14);
-      const clampedSx = THREE.MathUtils.clamp(sx, halfW, Math.max(halfW, w - halfW));
+      const clampedSx = clamp(sx, halfW, Math.max(halfW, w - halfW));
       const dist = playerPos.distanceTo(a.project.position);
       const distEl = el.querySelector('.vtag-dist');
       if (distEl) distEl.textContent = `${dist.toFixed(1)}m${a.visited ? ' · ✓' : ''}`;
@@ -1411,8 +1390,8 @@ export class UIManager {
         continue;
       }
       const b = blips[i];
-      const px = THREE.MathUtils.clamp(50 + (b.x / 50) * 44, 3, 97);
-      const pz = THREE.MathUtils.clamp(50 + (b.z / 50) * 44, 3, 97);
+      const px = clamp(50 + (b.x / 50) * 44, 3, 97);
+      const pz = clamp(50 + (b.z / 50) * 44, 3, 97);
       dot.style.display = 'block';
       dot.className = `mini-blip blip-${b.kind}`;
       dot.style.left = `${px.toFixed(1)}%`;
@@ -1436,8 +1415,8 @@ export class UIManager {
     }
 
     if (this.miniPlayer) {
-      const px = THREE.MathUtils.clamp(50 + (this.player.group.position.x / 50) * 44, 4, 96);
-      const pz = THREE.MathUtils.clamp(50 + (this.player.group.position.z / 50) * 44, 4, 96);
+      const px = clamp(50 + (this.player.group.position.x / 50) * 44, 4, 96);
+      const pz = clamp(50 + (this.player.group.position.z / 50) * 44, 4, 96);
       this.miniPlayer.style.left = `${px}%`;
       this.miniPlayer.style.top = `${pz}%`;
       const playerDeg = 180 - (this.player.group.rotation.y * 180) / Math.PI;
@@ -1486,7 +1465,7 @@ export class UIManager {
         this.zoneDot.style.background = dotColor;
         this.zoneDot.style.boxShadow = `0 0 10px ${dotColor}`;
         this.missionText.textContent =
-          this.visited.size >= this.projects.length ? copy.allExploredMission : copy.defaultMission;
+          this.defaultMission();
       }
     }
   }

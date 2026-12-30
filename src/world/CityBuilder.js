@@ -43,7 +43,7 @@ export class CityBuilder {
     this.highlightedHub = null;
 
     this._unsubConfig = CITADEL_CONFIG.onChange((key, value) => {
-      if (key === 'rainIntensity') this.updateRainVisibility(value);
+      if (key === 'rainIntensity' || key === 'reducedMotion') this.updateRainVisibility(CITADEL_CONFIG.rainIntensity);
     });
   }
 
@@ -69,6 +69,7 @@ export class CityBuilder {
   }
 
   createPlazaReflector(resolution = 512) {
+    if (this.reflector && this.preset.planarReflections && this.reflector.getRenderTarget().width === resolution) return;
     if (this.reflector) {
       this.world.remove(this.reflector);
       this.reflector.geometry?.dispose();
@@ -125,7 +126,7 @@ export class CityBuilder {
         void main() {
           vec2 centered = vLocalUv * 2.0 - 1.0;
           float r = length(centered);
-          float radialFade = smoothstep(1.0, 0.72, r);
+          float radialFade = 1.0 - smoothstep(0.72, 1.0, r);
           if (radialFade < 0.01) discard;
 
           // Organic multi-octave puddle mask on plaza so dry/wet patches mirror naturally
@@ -152,9 +153,17 @@ export class CityBuilder {
       clipBias: 0.004,
       textureWidth: resolution,
       textureHeight: resolution,
-      color: 0x3b5260,
+      color: 0x9badbf,
+      multisample: 0,
       shader: wetReflectorShader,
     });
+    // Restrict the small wet mirror to the focal monument and lamp LEDs.
+    const drawMirror = reflector.onBeforeRender;
+    reflector.onBeforeRender = function(renderer, scene, camera) {
+      if (scene.overrideMaterial) return;
+      this.getReflectionCamera(camera).layers.set(3);
+      drawMirror.call(this, renderer, scene, camera);
+    };
     reflector.rotation.x = -Math.PI / 2;
     reflector.position.y = 0.116;
     reflector.material.transparent = true;
@@ -238,7 +247,7 @@ export class CityBuilder {
       this.assets.materials.darkSteel,
       bollardPositions.length
     );
-    bollardInst.castShadow = this.preset.shadows;
+    bollardInst.castShadow = true;
     bollardInst.receiveShadow = this.preset.shadows;
 
     const capGeo = this.assets.getCylinderGeometry(0.11, 0.11, 0.05, 8);
@@ -269,6 +278,7 @@ export class CityBuilder {
     capInst.instanceMatrix.needsUpdate = true;
     if (capInst.instanceColor) capInst.instanceColor.needsUpdate = true;
     this.world.add(bollardInst);
+    this.bollards = bollardInst;
     this.world.add(capInst);
 
     // Central Roundabout Concrete Plaza (with procedural wet puddle shader)
@@ -290,7 +300,7 @@ export class CityBuilder {
       new THREE.MeshBasicMaterial({
         color: '#00ff66',
         transparent: true,
-        opacity: 0.65,
+        opacity: 0.28,
         side: THREE.DoubleSide,
         toneMapped: false,
       })
@@ -298,20 +308,6 @@ export class CityBuilder {
     ringOuter.rotation.x = -Math.PI / 2;
     ringOuter.position.y = 0.125;
     this.world.add(ringOuter);
-
-    const ringMid = new THREE.Mesh(
-      new THREE.RingGeometry(8.94, 8.99, 64),
-      new THREE.MeshBasicMaterial({
-        color: '#a855f7',
-        transparent: true,
-        opacity: 0.45,
-        side: THREE.DoubleSide,
-        toneMapped: false,
-      })
-    );
-    ringMid.rotation.x = -Math.PI / 2;
-    ringMid.position.y = 0.125;
-    this.world.add(ringMid);
 
     const ringInner = new THREE.Mesh(
       new THREE.RingGeometry(6.40, 6.47, 48),
@@ -327,33 +323,20 @@ export class CityBuilder {
     ringInner.position.y = 0.128;
     this.world.add(ringInner);
 
-    // 4 Live-Updating Tactical Server Terminal Kiosks facing each cardinal approach
-    const meridianKioskLines = [
-      'root@axiom:~# meridian lean-audit lean/PvsNP',
-      '  [OK] 11 modules · 92/92 theorems verified',
-      '  [OK] 0 sorry · 0 custom axioms (#print axioms)',
-      '  ✓ BSWTradeoff.thm33 · CookLevin.3SAT',
-      '  ✓ CircuitLowerBounds.PARITY (2^(n-1))',
-      'root@axiom:~# meridian williams-bench -n 18',
-      '  [OK] 6,009x speedup vs 2^18 · 0 mismatches',
-      'root@axiom:~# meridian mcp --tools',
-      '  [OK] 17 stdio tools · TensorBlock MCP INDEX',
-      '  # Press [T] shell · [V] Netrunner Vision',
-    ];
+    // Keep the walk-up axis clear and let the monolith frame the visitor.
     const kioskSpecs = [
-      { x: 0, z: 6.8, rotY: 0, label: 'TTY0 // MERIDIAN_LEAN4', color: '#a855f7', lines: meridianKioskLines },
-      { x: 0, z: -6.8, rotY: Math.PI, label: 'TTY1 // NEXUS_ROUTER', color: '#00ff66', lines: null },
-      { x: 6.8, z: 0, rotY: Math.PI / 2, label: 'TTY2 // VAULTCLOUD_WG0', color: '#38bdf8', lines: null },
-      { x: -6.8, z: 0, rotY: -Math.PI / 2, label: 'TTY3 // CYBERDECK_KVM', color: '#f59e0b', lines: null },
+      { x: 5.3, z: 5.9, rotY: 0.56, label: 'ROOT_CITADEL', color: '#75dedd' },
+      { x: -5.3, z: -5.9, rotY: Math.PI + 0.56, label: 'ROOT_CITADEL', color: '#75dedd' },
     ];
     for (const k of kioskSpecs) {
       const kGroup = new THREE.Group();
       kGroup.position.set(k.x, 0.12, k.z);
       kGroup.rotation.y = k.rotY;
+      kGroup.scale.setScalar(0.68);
 
       const frame = new THREE.Mesh(this.assets.getBoxGeometry(2.6, 1.75, 0.24), this.assets.materials.darkSteel);
       frame.position.y = 1.45;
-      frame.castShadow = this.preset.shadows;
+      frame.castShadow = true;
       kGroup.add(frame);
 
       const post = new THREE.Mesh(this.assets.getBoxGeometry(0.32, 0.72, 0.22), this.assets.materials.darkSteel);
@@ -401,86 +384,6 @@ export class CityBuilder {
   }
 
   buildSkyHolograms() {
-    // Skyline translucent holographic telemetry boards + subtle vertical district signage
-    const boards = [
-      {
-        x: -22,
-        y: 23,
-        z: -48,
-        rotY: 0.22,
-        w: 16,
-        h: 8,
-        header: 'SEC-02 // FORMAL KERNEL',
-        title: 'MERIDIAN + AXIOM',
-        lines: [
-          '> LEAN 4.16.0 : 92/92 VERIFIED PROOFS (0 SORRY)',
-          '> ENGINES     : 12 EXACT SYMBOLIC + MCTS PUCT',
-          '> WILLIAMS    : 6,009x 3-SAT SPEEDUP (n=18)',
-          '> MCP SERVER  : 17 STDIO TOOLS // INDEXED 4x',
-        ],
-        color: '#a855f7',
-      },
-      {
-        x: 34,
-        y: 24,
-        z: -44,
-        rotY: -0.42,
-        w: 15,
-        h: 7.5,
-        header: 'SEC-01 // AI INFERENCE',
-        title: 'NEXUS AI + CHRONOWEAVE',
-        lines: [
-          '> BUDGET ROUTER : -59.8% TOKENS · RUST/C++ FFI',
-          '> RTX 4050 GPU  : 256 -> 16 BURST COALESCING',
-          '> CHRONOWEAVE   : 0.979 TRUSTED@1 · 0.057ms',
-          '> AWESOME-MCP   : MERGED (TENSORBLOCK/ABORDAGE)',
-        ],
-        color: '#00ff66',
-      },
-      {
-        x: 46,
-        y: 22,
-        z: 24,
-        rotY: -1.18,
-        w: 14,
-        h: 7,
-        header: 'SEC-03 // CLOUD & VPN',
-        title: 'VAULTCLOUD WG0',
-        lines: [
-          '> THROUGHPUT : 571 REQ/S · 30.7ms p50 LATENCY',
-          '> WIREGUARD  : X25519 QR PEER PROVISIONING',
-          '> STORAGE    : LIVE LSBLK HOT-MIGRATION',
-          '> CLIENTS    : GHCR DOCKER · PWA · FLUTTER',
-        ],
-        color: '#38bdf8',
-      },
-      {
-        x: -46,
-        y: 22,
-        z: 24,
-        rotY: 1.18,
-        w: 14,
-        h: 7,
-        header: 'SEC-04 // OFFSEC LAB',
-        title: 'CYBERDECK KVM',
-        lines: [
-          '> HYPERVISOR : KALI KVM/QEMU · 10.66.66.0/24',
-          '> DISPLAY    : 3D MATRIX ENGINE v3 (GTK4)',
-          '> TELEMETRY  : GNOME SHELL 50 ESM LIVE HUD',
-          '> ROLLBACK   : MAKE INSTALL / CLEAN UNINSTALL',
-        ],
-        color: '#f59e0b',
-      },
-    ];
-
-    for (const b of boards) {
-      const mat = this.assets.createSkyHoloMaterial(b.header, b.title, b.lines, b.color);
-      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(b.w, b.h), mat);
-      mesh.position.set(b.x, b.y, b.z);
-      mesh.rotation.y = b.rotY;
-      this.skyHoloGroup.add(mesh);
-    }
-
     // Sleek vertical neon-holographic district signs floating alongside inner towers
     const verticalSigns = [
       { x: 18, y: 14, z: -36, rotY: -0.35, code: 'SEC-01', label: 'AI INFERENCE', color: '#00ff66' },
@@ -527,6 +430,7 @@ export class CityBuilder {
       `${BASE}models/hq_monolith.glb`
     );
     monolith.position.set(0, 0.1, 0);
+    monolith.traverse(node => { if (node.isMesh) node.layers.enable(3); });
     this.world.add(monolith);
     this.registerAnimNodes(animNodes, 0.0, 'hq');
     this.addColliderCircle(0, 0, 5.4);
@@ -740,18 +644,9 @@ export class CityBuilder {
       root.add(proofCone);
       registerAnim(proofCone, 'Anim_Spin_ProofTree');
 
-      const leanLines = [
-        'root@meridian:~# axiom verify lean/PvsNP',
-        '  ✓ Foundations.lean        (20 theorems)',
-        '  ✓ CircuitLowerBounds.lean (9 · PARITY 2^n)',
-        '  ✓ CookLevin.lean          (3 · 3-SAT)',
-        '  ✓ BSWTradeoff.lean        (9 · Thm 3.3)',
-        '  ✓ WilliamsMethod.lean     (7 · branchSAT)',
-        '  ✓ Barriers.lean           (7 · BGS/RR/AW)',
-        '  [OK] 92/92 VERIFIED · 0 sorry · 0 axioms',
-        '  [OK] 17 MCP TOOLS · TENSORBLOCK INDEXED',
-      ];
-      const consoleTex = this.assets.createLiveTerminalTexture('AXIOM // LEAN 4.16.0', '#a855f7', leanLines);
+      const consoleTex = this.assets.createLiveTerminalTexture('MERIDIAN', '#8f94da', [
+        'Foundations.lean', 'CircuitLowerBounds.lean', 'CookLevin.lean', 'BSWTradeoff.lean',
+      ]);
       const consoleStand = new THREE.Mesh(new THREE.BoxGeometry(1.7, 1.15, 0.16), obsidianMat);
       consoleStand.position.set(0, 1.15, 3.72);
       consoleStand.rotation.x = -0.22;
@@ -1020,7 +915,7 @@ export class CityBuilder {
 
     root.traverse((node) => {
       if (node.isMesh) {
-        node.castShadow = this.preset.shadows;
+        node.castShadow = true;
         node.receiveShadow = this.preset.shadows;
       }
     });
@@ -1090,17 +985,11 @@ export class CityBuilder {
     group.add(hitMesh);
     this.clickables.push(hitMesh);
 
-    const pLight = new THREE.PointLight(project.color, this.highQuality ? 5.2 : 3.4, 18, 2);
-    pLight.position.set(0, 5.6, 0);
-    group.add(pLight);
-
     group.userData = {
       project,
       groundRing,
       beam,
       label,
-      pLight,
-      baseLightIntensity: pLight.intensity,
       visited: false,
       awakenEnergy: 0,
     };
@@ -1156,17 +1045,11 @@ export class CityBuilder {
     group.add(hitMesh);
     this.clickables.push(hitMesh);
 
-    const light = new THREE.PointLight('#f59e0b', 4.4, 16, 2);
-    light.position.set(0, 4.8, 0);
-    group.add(light);
-
     group.userData = {
       project: infoPlace,
       groundRing,
       beam: null,
       label,
-      pLight: light,
-      baseLightIntensity: 4.4,
       awakenEnergy: 0,
     };
     this.hubs.push(group);
@@ -1191,31 +1074,28 @@ export class CityBuilder {
 
     const backWall = new THREE.Mesh(new THREE.BoxGeometry(5.2, 3.1, 0.45), this.assets.materials.darkSteel);
     backWall.position.set(0, 1.65, -1.75);
-    backWall.castShadow = this.preset.shadows;
+    backWall.castShadow = true;
     bunker.add(backWall);
 
     const roof = new THREE.Mesh(new THREE.BoxGeometry(5.4, 0.28, 3.6), this.assets.materials.brushedTitanium);
     roof.position.set(0, 3.25, -0.35);
-    roof.castShadow = this.preset.shadows;
+    roof.castShadow = true;
     bunker.add(roof);
 
     for (const sx of [-2.45, 2.45]) {
       const wing = new THREE.Mesh(new THREE.BoxGeometry(0.32, 3.1, 3.4), this.assets.materials.darkSteel);
       wing.position.set(sx, 1.65, -0.35);
-      wing.castShadow = this.preset.shadows;
+      wing.castShadow = true;
       bunker.add(wing);
     }
 
     const archiveLines = [
-      'root@sec99:~# mount /var/archive/unito',
-      '  [OK] archive vault mounted (read-only)',
       '  A1  RISC-TO-Architecture-Processor (Verilog)',
       '  A2  Cafeteria-System-V-IPC (C / Linux)',
       '  A3  DB-Linking-Park-Project (PostgreSQL)',
       '  A4  TWEB-project / OraPerOra (React + Java)',
       '  A5  VueWebSite-With-Vuex (Vue 3 / Vuex 4)',
       '  A6  ELO-Clan-War-Discord-BOT (Node.js)',
-      '  # Press [E] to open restricted archive',
     ];
     const screenTex = this.assets.createLiveTerminalTexture('SEC-99 // /VAR/ARCHIVE', '#f59e0b', archiveLines);
     const screen = new THREE.Mesh(
@@ -1267,6 +1147,7 @@ export class CityBuilder {
   }
 
   async buildArchitecturalSkyline() {
+    const architecture = [];
     const interiorTowers = [
       { x: 13, z: -38, model: 'city_tower_a.glb', scale: [1.05, 1.15, 1.05], rot: 0, w: 6.8, d: 6.8 },
       { x: 37, z: -36, model: 'city_tower_b.glb', scale: [1.08, 1.24, 1.08], rot: Math.PI / 2, w: 6.8, d: 6.2 },
@@ -1287,7 +1168,7 @@ export class CityBuilder {
       tower.position.set(t.x, 0, t.z);
       tower.scale.set(...t.scale);
       tower.rotation.y = t.rot;
-      this.world.add(tower);
+      architecture.push(tower);
       this.addColliderBox(t.x, t.z, t.w, t.d);
 
       // Pulsing HDR red aviation beacons atop towers
@@ -1317,12 +1198,35 @@ export class CityBuilder {
       mega.position.set(Math.cos(ang) * dist, 0, Math.sin(ang) * dist);
       mega.rotation.y = -ang + Math.PI / 2;
       mega.scale.set(sxz, sy, sxz);
-      this.world.add(mega);
+      architecture.push(mega);
+    }
+    this.instanceArchitecture(architecture);
+  }
+
+  // The repeated GLBs share geometry and material, but have unique transforms.
+  // Bake each static transform once, and submit one draw per shared primitive.
+  instanceArchitecture(models) {
+    const batches = new Map();
+    for (const model of models) {
+      model.updateMatrixWorld(true);
+      model.traverse(node => {
+        if (!node.isMesh) return;
+        const key = node.geometry.id + '/' + node.material.id;
+        if (!batches.has(key)) batches.set(key, { node, matrices: [] });
+        batches.get(key).matrices.push(node.matrixWorld);
+      });
+    }
+    for (const { node, matrices } of batches.values()) {
+      const mesh = new THREE.InstancedMesh(node.geometry, node.material, matrices.length);
+      matrices.forEach((m, i) => mesh.setMatrixAt(i, m));
+      if (node.name === 'LampLED') mesh.layers.enable(3);
+      this.world.add(mesh);
     }
   }
 
   async buildStreetFurniture() {
-    const lampSpots = [];
+    const lampSpots = [{ x: -5.1, z: 12.8, rot: 0 }, { x: 5.1, z: 12.8, rot: Math.PI }];
+    const lamps = [];
     [-38, -28, -19, 19, 28, 38].forEach((d) => {
       lampSpots.push({ x: d, z: -5.1, rot: -Math.PI / 2 });
       lampSpots.push({ x: d, z: 5.1, rot: Math.PI / 2 });
@@ -1331,7 +1235,7 @@ export class CityBuilder {
     });
 
     // Instanced Fresnel-soft volumetric sodium light shafts under every street_lamp.glb!
-    const coneGeo = new THREE.ConeGeometry(2.9, 5.4, 20, 1, true);
+    const coneGeo = new THREE.ConeGeometry(2.1, 4.1, 20, 1, true);
     const coneMat = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
@@ -1364,17 +1268,19 @@ export class CityBuilder {
         varying vec3 vViewDir;
         void main() {
           float fresnel = pow(abs(dot(normalize(vNormal), normalize(vViewDir))), 1.5);
-          float vFade = smoothstep(0.0, 0.35, vUv.y) * smoothstep(1.0, 0.72, vUv.y);
-          float alpha = fresnel * vFade * 0.11;
+          float vFade = smoothstep(0.0, 0.35, vUv.y) * (1.0 - smoothstep(0.91, 1.0, vUv.y));
+          float alpha = fresnel * vFade * (0.024 + vUv.y * vUv.y * 0.085);
           gl_FragColor = vec4(uColor, alpha);
         }
       `,
     });
 
-    const bulbGeo = new THREE.SphereGeometry(0.18, 8, 8);
-    const bulbMat = new THREE.MeshBasicMaterial({ color: '#ffd08a', toneMapped: false });
+    // A soft halo follows each lamp head even in the direct (ECO) pass.
+    const halo = new THREE.SpriteMaterial({
+      map: this.assets.createMistTexture(true), color: '#ffac5f', transparent: true,
+      opacity: this.assets.streetView ? 0.57 : 0.41, depthWrite: false, blending: THREE.AdditiveBlending,
+    });
     const coneInst = new THREE.InstancedMesh(coneGeo, coneMat, lampSpots.length);
-    const bulbInst = new THREE.InstancedMesh(bulbGeo, bulbMat, lampSpots.length);
     const dummy = new THREE.Object3D();
 
     for (let i = 0; i < lampSpots.length; i++) {
@@ -1382,22 +1288,19 @@ export class CityBuilder {
       const { scene: lamp } = await this.assets.instantiateModel(`${BASE}models/street_lamp.glb`);
       lamp.position.set(l.x, 0, l.z);
       lamp.rotation.y = l.rot;
-      this.world.add(lamp);
-
-      dummy.position.set(l.x, 2.72, l.z);
-      dummy.rotation.set(0, 0, 0);
-      dummy.scale.set(1, 1, 1);
+      lamps.push(lamp);
+      const x = l.x + Math.cos(l.rot) * 1.05;
+      const z = l.z - Math.sin(l.rot) * 1.05;
+      dummy.position.set(x, 2.12, z);
       dummy.updateMatrix();
       coneInst.setMatrixAt(i, dummy.matrix);
-
-      dummy.position.set(l.x, 5.38, l.z);
-      dummy.updateMatrix();
-      bulbInst.setMatrixAt(i, dummy.matrix);
+      const glow = new THREE.Sprite(halo);
+      glow.position.set(x, 4.19, z);
+      glow.scale.set(3.8, 3.8, 1);
+      this.lampVolumetricGroup.add(glow);
     }
-    coneInst.instanceMatrix.needsUpdate = true;
-    bulbInst.instanceMatrix.needsUpdate = true;
+    this.instanceArchitecture(lamps);
     this.lampVolumetricGroup.add(coneInst);
-    this.world.add(bulbInst);
     this.lampVolumetricGroup.visible = this.preset.volumetricCones;
 
     // Restyled Cyber-Noir Bio-Trees (dark wet metal + fiber-optic lattice canopies + wind motes)
@@ -1689,6 +1592,16 @@ export class CityBuilder {
       opacity,
       depthWrite: false,
     });
+    mat.onBeforeCompile = shader => {
+      shader.vertexShader = 'varying float vRain;\n' + shader.vertexShader.replace(
+        '#include <project_vertex>', `#include <project_vertex>
+        vec2 lamp = abs(position.xz) - vec2(4.05, 12.8);
+        float lampPool = exp(-dot(lamp, lamp) * 0.25) * (1.0 - smoothstep(4., 7., position.y));
+        float tower = exp(-dot(position.xz, position.xz) * 0.01);
+        vRain = smoothstep(1.1, 4.5, -mvPosition.z) * (0.39 + 2.7 * lampPool + tower);`);
+      shader.fragmentShader = 'varying float vRain;\n' + shader.fragmentShader.replace(
+        '#include <opaque_fragment>', 'diffuseColor.a *= vRain;\n#include <opaque_fragment>');
+    };
     const lines = new THREE.LineSegments(geo, mat);
     lines.frustumCulled = false;
     this.scene.add(lines);
@@ -1699,8 +1612,6 @@ export class CityBuilder {
     // Multi-layer 3D volumetric rain: crisp wind-tilted near-field drops + soft far-field sheets
     this.rainNear = this.buildRainLayer(2000, 76, 28, 0.55, 1.15, 28, 42, '#b8d8e8', 0.30);
     this.rainFar = this.buildRainLayer(1200, 128, 36, 0.9, 1.65, 22, 32, '#688ea4', 0.16);
-    this.updateRainVisibility(CITADEL_CONFIG.rainIntensity);
-
     // Ground impact spray/mist droplets splashing off wet asphalt
     const sprayMax = 340;
     const sprayPos = new Float32Array(sprayMax * 3);
@@ -1715,9 +1626,9 @@ export class CityBuilder {
     sprayGeo.setAttribute('position', new THREE.BufferAttribute(sprayPos, 3));
     const sprayMat = new THREE.PointsMaterial({
       color: '#9ec8dc',
-      size: 0.14,
+      size: 0.045,
       transparent: true,
-      opacity: 0.36,
+      opacity: 0.15,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
@@ -1749,7 +1660,7 @@ export class CityBuilder {
     moteGeo.setAttribute('position', new THREE.BufferAttribute(motePos, 3));
     moteGeo.setAttribute('color', new THREE.BufferAttribute(moteCol, 3));
     const moteMat = new THREE.PointsMaterial({
-      size: 0.22,
+      size: 0.04,
       vertexColors: true,
       transparent: true,
       opacity: 0.66,
@@ -1760,6 +1671,7 @@ export class CityBuilder {
     this.dataMotes = new THREE.Points(moteGeo, moteMat);
     this.dataMotes.visible = this.preset.moteCount > 0;
     this.scene.add(this.dataMotes);
+    this.updateRainVisibility(CITADEL_CONFIG.rainIntensity);
 
     // Click-to-travel waypoint reticle
     const wpGroup = new THREE.Group();
@@ -1784,7 +1696,7 @@ export class CityBuilder {
 
   updateRainVisibility(intensity) {
     const ratio = THREE.MathUtils.clamp(intensity, 0, 1.5);
-    const tierScale = this.qualityTier === 'ultra' ? 1.0 : this.qualityTier === 'high' ? 0.6 : 0.28;
+    const tierScale = this.preset.rainCount / (this.highQuality ? 3200 : 2000);
     const motionScale = CITADEL_CONFIG.reducedMotion ? 0.35 : 1.0;
 
     if (this.rainNear) {
@@ -1799,7 +1711,9 @@ export class CityBuilder {
       this.rainFar.lines.material.opacity = this.rainFar.baseOpacity * Math.min(1.2, ratio);
       this.rainFar.lines.visible = drawDrops > 0 && this.qualityTier !== 'eco';
     }
+    this.dataMotes?.geometry.setDrawRange(0, this.preset.moteCount);
     if (this.rainSpray) {
+      this.rainSpray.points.geometry.setDrawRange(0, this.preset.sprayCount);
       this.rainSpray.points.visible = this.preset.sprayCount > 0 && ratio > 0.05 && !CITADEL_CONFIG.reducedMotion;
     }
   }
@@ -1826,8 +1740,9 @@ export class CityBuilder {
       if (d.groundSpot) d.groundSpot.visible = this.preset.volumetricCones;
     }
 
+    if (this.bollards) this.bollards.receiveShadow = this.preset.shadows;
     this.world.traverse((node) => {
-      if (node.isMesh && !node.material?.transparent) {
+      if (node.isMesh && !node.isInstancedMesh && !node.material?.transparent) {
         node.receiveShadow = this.preset.shadows;
       }
     });
@@ -2021,6 +1936,10 @@ export class CityBuilder {
   }
 
   update(delta, time) {
+    if (CITADEL_CONFIG.reducedMotion) {
+      delta = 0;
+      time = 0;
+    }
     // Animate monument cores & gyroscopic rings (accelerated during monument awakening!)
     for (const item of this.animatedObjects) {
       const hub = item.hubId ? this.hubById.get(item.hubId) : null;
@@ -2063,8 +1982,9 @@ export class CityBuilder {
       if (ud.beam) {
         ud.beam.material.opacity = (isHi ? 0.18 : 0.055 + pulse * 0.028) + awaken * 0.18;
       }
-      if (ud.pLight && ud.baseLightIntensity) {
-        ud.pLight.intensity = ud.baseLightIntensity * (1 + awaken * 1.45);
+      if (ud.label) {
+        const d = hub.position.distanceToSquared(this.scene.userData.viewer ?? this.world.position);
+        ud.label.material.opacity = isHi ? 1 : 0.25 + 0.7 * (1 - THREE.MathUtils.smoothstep(d, 90, 630));
       }
     }
 

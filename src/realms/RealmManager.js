@@ -32,8 +32,9 @@ export class RealmManager {
     this.transitioning = false;
     this.infoCollapsed = false;
     this._uiTickAccum = 0;
-    this._cameraOffsetRatio = 0;
-    this._targetOffsetRatio = 0;
+    this.request = null;
+    this.failed = null;
+    this.pace = CITADEL_CONFIG.defaultRealmPace;
 
     this.realmCamera = new THREE.PerspectiveCamera(
       50,
@@ -82,10 +83,18 @@ export class RealmManager {
     this.scrubber = document.querySelector('#realmScrubber');
     this.paceBar = document.querySelector('#realmPaceBar');
 
+    this.topBar = this.overlay.querySelector('.realm-top-bar');
+    this.directorBar = document.querySelector('#realmDirectorBar');
+    this.demoActions = document.querySelector('#realmDemoActions');
+    this.status = document.querySelector('#portalStatus');
+    this.retry = document.querySelector('#portalRetry');
+    this.cancel = document.querySelector('#portalCancel');
     this.bindUIEvents();
-    window.addEventListener('resize', () => {
-      if (this.activeRealmId) this.applyRealmViewOffset();
-    });
+    const measure = () => this.applyRealmViewOffset();
+    const observer = new ResizeObserver(measure);
+    for (const el of [this.topBar, this.narrativeCard, this.directorBar]) observer.observe(el);
+    window.addEventListener('resize', measure);
+    this.overlay.addEventListener('transitionend', measure);
   }
 
   isActive() {
@@ -93,7 +102,7 @@ export class RealmManager {
   }
 
   hasRealm(projectId) {
-    return Boolean(REALM_LOADERS[projectId]);
+    return Object.hasOwn(REALM_LOADERS, projectId);
   }
 
   getLang() {
@@ -101,16 +110,29 @@ export class RealmManager {
   }
 
   bindUIEvents() {
+    this.retry.addEventListener('click', () => {
+      if (!this.failed) return;
+      const { id, chapter, reload } = this.failed;
+      if (reload) this.ui.navigation.retry(id, chapter);
+      else this.enterRealm(id, { chapter });
+    });
+    this.cancel.addEventListener('click', () => this.cancelEntry());
+    document.querySelector('#realmCatalogBtn').addEventListener('click', () => this.ui.navigation.catalog());
+    this.demoActions.addEventListener('click', (e) => {
+      const button = e.target.closest('button[data-demo]');
+      if (!button || !this.activeRealm) return;
+      const id = button.dataset.demo;
+      this.activeRealm.act?.(id, this.director.chapterIndex);
+      if (id === 'replay') this.jumpTo(0);
+      else this.syncDemo();
+    });
     this.exitBtn?.addEventListener('click', () => this.exitToCitadel());
     this.prevBtn?.addEventListener('click', () => this.stepRealm(-1));
     this.nextBtn?.addEventListener('click', () => this.stepRealm(1));
 
     this.infoToggleBtn?.addEventListener('click', () => this.toggleInfoPanel());
 
-    this.langBtn?.addEventListener('click', () => {
-      this.ui?.toggleLanguage?.();
-      this.refreshLanguage();
-    });
+    this.langBtn?.addEventListener('click', () => this.ui.toggleLanguage());
 
     this.qualityBtn?.addEventListener('click', () => {
       this.ui?.cycleQualityFromUI?.();
@@ -143,7 +165,7 @@ export class RealmManager {
       const idx = Number(seg.dataset.chapter);
       if (Number.isFinite(idx)) {
         this.audio?.playClick?.();
-        this.director.jumpToChapter(idx, true);
+        this.jumpTo(idx);
       }
     });
 
@@ -153,6 +175,7 @@ export class RealmManager {
       const raw = btn.dataset.pace;
       const pace = raw === 'step' ? 'step' : Number(raw);
       this.audio?.playClick?.();
+      this.pace = pace;
       this.director.setPace(pace);
     });
 
@@ -170,236 +193,328 @@ export class RealmManager {
       }
     });
 
-    // Dedicated keyboard controls while inside any of the 7 Realms
     window.addEventListener('keydown', (e) => {
-      if (!this.activeRealmId || this.transitioning) return;
-      if (e.target && ['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
-
+      if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+      if (!this.activeRealmId && !this.request && !this.failed) return;
+      if (e.target.closest?.('input,textarea,select,[contenteditable],dialog[open]')) return;
       if (e.code === 'Escape') {
         e.preventDefault();
-        this.exitToCitadel();
-      } else if (e.code === 'Space') {
-        e.preventDefault();
-        this.audio?.playClick?.();
-        this.director.togglePlay();
-      } else if (e.code === 'ArrowRight') {
-        e.preventDefault();
-        this.audio?.playClick?.();
-        this.director.nextChapter();
-      } else if (e.code === 'ArrowLeft') {
-        e.preventDefault();
-        this.audio?.playClick?.();
-        this.director.prevChapter();
-      } else if (e.code === 'KeyF') {
-        e.preventDefault();
-        this.audio?.playClick?.();
-        this.director.toggleFreeExplore();
-      } else if (e.code === 'KeyI') {
-        e.preventDefault();
-        this.toggleInfoPanel();
-      } else if (e.code === 'BracketRight') {
-        e.preventDefault();
-        this.stepRealm(1);
-      } else if (e.code === 'BracketLeft') {
-        e.preventDefault();
-        this.stepRealm(-1);
+        if (this.failed || this.request) this.cancelEntry();
+        else this.exitToCitadel();
+        return;
       }
+      if (e.code === 'BracketRight' || e.code === 'BracketLeft') {
+        e.preventDefault();
+        if (!e.repeat) this.stepRealm(e.code === 'BracketRight' ? 1 : -1);
+        return;
+      }
+      if (!this.activeRealmId) return;
+      if (['Space', 'ArrowRight', 'ArrowLeft'].includes(e.code) &&
+          e.target.closest?.('button,a,summary,[role="slider"]')) return;
+      switch (e.code) {
+        case 'Space': if (!e.repeat) this.director.togglePlay(); break;
+        case 'ArrowRight': this.jumpTo(this.director.chapterIndex + 1); break;
+        case 'ArrowLeft': this.jumpTo(this.director.chapterIndex - 1); break;
+        case 'KeyF': if (!e.repeat) this.director.toggleFreeExplore(); break;
+        case 'KeyI': if (!e.repeat) this.toggleInfoPanel(); break;
+        default: return;
+      }
+      e.preventDefault();
     });
   }
 
-  toggleInfoPanel() {
-    this.infoCollapsed = !this.infoCollapsed;
-    this.audio?.playClick?.();
-    this.narrativeCard?.classList.toggle('collapsed', this.infoCollapsed);
-    if (this.infoToggleBtn) {
-      this.infoToggleBtn.classList.toggle('active', !this.infoCollapsed);
-      this.infoToggleBtn.setAttribute('aria-pressed', String(!this.infoCollapsed));
+  jumpTo(index) {
+    this.manualChapter = true;
+    try {
+      this.director.jumpToChapter(index, true);
+    } finally {
+      this.manualChapter = false;
     }
-    this._targetOffsetRatio = !this.infoCollapsed && window.innerWidth >= 900 ? 1 : 0;
+  }
+
+  toggleInfoPanel() {
+    this.audio?.playClick?.();
+    this.setInfo(!this.infoCollapsed);
+  }
+
+  setInfo(collapsed) {
+    this.infoCollapsed = collapsed;
+    if (collapsed && this.narrativeCard.contains(document.activeElement)) this.infoToggleBtn.focus();
+    this.narrativeCard.inert = collapsed;
+    this.narrativeCard.classList.toggle('collapsed', collapsed);
+    this.narrativeCard.setAttribute('aria-hidden', String(collapsed));
+    this.infoToggleBtn.classList.toggle('active', !collapsed);
+    this.infoToggleBtn.setAttribute('aria-pressed', String(!collapsed));
+    this.applyRealmViewOffset();
   }
 
   applyRealmViewOffset() {
-    const w = window.innerWidth;
-    const h = window.innerHeight;
-    if (this._cameraOffsetRatio <= 0.004 || w < 900) {
-      this.realmCamera.clearViewOffset();
-      this.realmCamera.aspect = w / h;
-      this.realmCamera.updateProjectionMatrix();
-      return;
+    if (!this.activeRealmId) return;
+    const fullWidth = window.innerWidth;
+    const fullHeight = window.innerHeight;
+    const top = this.topBar.getBoundingClientRect().bottom;
+    let bottom = this.directorBar.getBoundingClientRect().top;
+    let right = fullWidth;
+    if (!this.infoCollapsed) {
+      const card = this.narrativeCard.getBoundingClientRect();
+      if (card.left > fullWidth * 0.4) right = card.left;
+      else bottom = Math.min(bottom, card.top);
     }
-    // Shift frustum slightly right so 3D centerpiece frames cleanly in the unobstructed left-center area
-    const xOffset = Math.min(185, w * 0.125) * this._cameraOffsetRatio;
-    this.realmCamera.setViewOffset(w, h, xOffset, 0, w, h);
-    this.realmCamera.updateProjectionMatrix();
+    const width = Math.max(1, right);
+    const height = Math.max(1, bottom - top);
+    this.director.setViewport({ width, height, fullWidth, fullHeight });
+    this.realmCamera.setViewOffset(
+      fullWidth, fullHeight, (fullWidth - width) / 2, (fullHeight - height) / 2 - top,
+      fullWidth, fullHeight
+    );
   }
 
   stepRealm(dir) {
-    if (!this.activeRealmId || this.transitioning) return;
-    const idx = REALM_ORDER.indexOf(this.activeRealmId);
-    const nextId = REALM_ORDER[(idx + dir + REALM_ORDER.length) % REALM_ORDER.length];
-    this.enterRealm(nextId, { fromRealmSwitch: true });
+    const idx = REALM_ORDER.indexOf(this.request?.id || this.failed?.id || this.activeRealmId);
+    if (idx >= 0) return this.enterRealm(REALM_ORDER[(idx + dir + REALM_ORDER.length) % REALM_ORDER.length]);
   }
 
-  // Luminous colored Portal Iris transition (ZERO flat black dead frames!)
-  async playPortalIris(accentHex, midCallback, totalMs = 1050) {
-    const dur = CITADEL_CONFIG.reducedMotion ? 220 : totalMs;
-    const half = Math.floor(dur * 0.48);
-
-    if (this.portalIris) {
-      this.portalIris.style.setProperty('--portal-accent', accentHex || '#00ff66');
-      this.portalIris.classList.remove('closing');
-      this.portalIris.classList.add('opening');
+  syncDemo() {
+    const demo = this.activeRealm?.getDemo?.(this.director.chapterIndex, this.getLang());
+    document.querySelector('#realmDemo').hidden = !demo;
+    const focus = document.activeElement?.dataset.demo;
+    this.demoActions.replaceChildren();
+    if (!demo) {
+      if (focus) this.engine.canvas.focus({ preventScroll: true });
+      return;
     }
-    this.engine?.triggerGlitch?.(0.42, dur / 1000);
-
-    await new Promise((r) => setTimeout(r, half));
-    await midCallback();
-
-    if (this.portalIris) {
-      this.portalIris.classList.remove('opening');
-      this.portalIris.classList.add('closing');
+    document.querySelector('#realmDemoNote').textContent = demo.note;
+    for (const action of demo.actions) {
+      const link = action.id === 'code';
+      const el = document.createElement(link ? 'a' : 'button');
+      if (link) {
+        el.href = this.activeProject.link;
+        el.target = '_blank';
+        el.rel = 'noreferrer';
+      } else {
+        el.type = 'button';
+        if (typeof action.pressed === 'boolean') el.setAttribute('aria-pressed', String(action.pressed));
+      }
+      el.dataset.demo = action.id;
+      el.textContent = action.label;
+      this.demoActions.append(el);
+      if (focus === action.id) el.focus({ preventScroll: true });
     }
-    await new Promise((r) => setTimeout(r, dur - half));
-    if (this.portalIris) {
-      this.portalIris.classList.remove('closing');
+    if (focus && !this.demoActions.contains(document.activeElement)) this.demoActions.firstChild?.focus();
+  }
+
+  // Only the owner of the current request may commit a scene or touch the iris.
+  // Import is intentionally not awaited inside the opaque part of the animation.
+  async playPortalIris(req, accent, swap) {
+    if (CITADEL_CONFIG.reducedMotion) {
+      swap();
+      return;
     }
+    const half = Math.round(CITADEL_CONFIG.portalDuration * 310);
+    const iris = this.portalIris;
+    iris.style.setProperty('--portal-accent', accent);
+    iris.style.setProperty('--portal-ms', half + 'ms');
+    iris.style.setProperty('--portal-x', '50%');
+    iris.style.setProperty('--portal-y', '50%');
+    iris.classList.add('opening');
+    await new Promise((resolve) => setTimeout(resolve, half));
+    if (this.request !== req) return;
+    swap();
+    const anchor = this.activeRealm?.portalAnchor;
+    if (anchor) {
+      this.realmCamera.updateMatrixWorld();
+      const p = anchor.clone().project(this.realmCamera);
+      if (Math.abs(p.x) < 1 && Math.abs(p.y) < 1 && Math.abs(p.z) < 1) {
+        iris.style.setProperty('--portal-x', (p.x + 1) * 50 + '%');
+        iris.style.setProperty('--portal-y', (1 - p.y) * 50 + '%');
+      }
+    }
+    iris.classList.replace('opening', 'closing');
+    await new Promise((resolve) => setTimeout(resolve, half));
+  }
+
+  disposeRealm(realm) {
+    if (!realm) return;
+    try {
+      realm.dispose?.();
+    } catch (error) {
+      console.warn('World cleanup', error);
+    }
+    if (realm.scene?.isScene) disposeObject3D(realm.scene, new Set([this.engine.envRT?.texture]));
   }
 
   disposeActiveRealm() {
     this.director.detach();
-    if (this.activeRealm) {
-      try {
-        this.activeRealm.dispose?.();
-      } catch {
-        // fallback below
+    this.disposeRealm(this.activeRealm);
+    this.activeRealm = this.activeProject = this.activeRealmId = null;
+  }
+
+  clearTransition() {
+    clearTimeout(this.request?.notice);
+    clearTimeout(this.request?.timeout);
+    this.request?.cancelImport?.();
+    this.request = this.failed = null;
+    this.transitioning = false;
+    this.player.cancelPortalDive();
+    this.portalIris.classList.remove('opening', 'closing');
+    this.engine.canvas.classList.remove('dragging');
+    this.status.hidden = true;
+    document.body.classList.remove('realm-loading');
+  }
+
+  cancelEntry() {
+    const closing = this.request?.committed;
+    const direct = (this.failed || this.request)?.fromHistory;
+    this.clearTransition();
+    if (closing) return;
+    if (direct) this.exitToCitadel();
+    else if (!this.isActive()) this.ui.navigation.show();
+    else this.engine.canvas.focus({ preventScroll: true });
+  }
+
+  showStatus(project, failed) {
+    const it = this.getLang() === 'it';
+    const message = failed
+      ? (it ? 'Impossibile aprire' : 'Could not open')
+      : (it ? 'Apertura in corso' : 'Opening');
+    this.status.hidden = false;
+    document.querySelector('#portalMessage').textContent = message + ' · ' + project.short;
+    this.retry.hidden = !failed;
+    if (failed) this.retry.focus();
+  }
+
+  async enterRealm(projectOrId, { chapter = 1, fromHistory = false } = {}) {
+    const id = typeof projectOrId === 'string' ? projectOrId : projectOrId?.id;
+    const project = this.projects.find((p) => p.id === id);
+    if (!project || !this.hasRealm(id) || !this.ui.coreReady) return false;
+    if (!Number.isInteger(chapter) || chapter < 1 || chapter > 4) chapter = 1;
+    this.clearTransition();
+    const nav = this.ui.navigation;
+    if (!fromHistory) nav.capture();
+    nav.closeDialogs();
+    this.ui.terminal?.close();
+    this.ui.toggleMap(false);
+    if (id === this.activeRealmId) {
+      if (fromHistory) this.director.jumpToChapter(chapter - 1, true, { direct: true });
+      else nav.open('world', id, this.director.chapterIndex + 1);
+      this.engine.canvas.focus({ preventScroll: true });
+      return true;
+    }
+
+    const req = this.request = { id, chapter, fromHistory };
+    this.transitioning = true;
+    document.body.classList.add('realm-loading');
+    req.notice = setTimeout(() => this.showStatus(project, false), 350);
+    let next;
+    let imported = false;
+    try {
+      const mod = await Promise.race([
+        REALM_LOADERS[id](),
+        // Dynamic import cannot be aborted, but its caller can finish now.
+        new Promise((resolve) => { req.cancelImport = () => resolve(null); }),
+        new Promise((_, reject) => {
+          req.timeout = setTimeout(() => reject(new Error('World loading timed out')), 20000);
+        }),
+      ]);
+      if (this.request !== req) return false;
+      req.cancelImport = null;
+      imported = true;
+      clearTimeout(req.notice);
+      clearTimeout(req.timeout);
+      this.status.hidden = true;
+      next = mod.createRealm({ engine: this.engine, project, qualityTier: this.engine.qualityTier });
+      if (!next?.scene?.isScene || typeof next.update !== 'function' || next.keyframes?.length !== 4)
+        throw new Error('Invalid scene');
+      this.audio?.playWarp?.();
+      if (!this.isActive()) {
+        this.ui.enterWorldImmediate();
+        this.city?.triggerMonumentAwakening?.(id);
+        await this.player.portalDive(project, 0.53);
       }
-      const protectedTextures = new Set();
-      if (this.engine.envRT?.texture) protectedTextures.add(this.engine.envRT.texture);
-      disposeObject3D(this.activeRealm.scene, protectedTextures);
-      this.activeRealm = null;
+      if (this.request !== req) return false;
+      await this.playPortalIris(req, REALM_META[id].accentHex, () => {
+        this.mountRealm(project, next, chapter);
+        next = null;
+        req.committed = true;
+        if (!fromHistory) nav.open('world', id, chapter);
+        this.ui.markVisited(project);
+      });
+      return this.activeRealmId === id;
+    } catch (error) {
+      if (this.request !== req) return false;
+      if (next && this.activeRealm === next) {
+        next = null;
+        this.resetToCity();
+      } else this.clearTransition();
+      this.failed = { ...req, reload: !imported };
+      this.showStatus(project, true);
+      console.warn('World unavailable', id, error);
+      return false;
+    } finally {
+      if (this.request === req) this.clearTransition();
+      this.disposeRealm(next);
     }
   }
 
-  async enterRealm(projectOrId, { fromRealmSwitch = false } = {}) {
-    const projectId = typeof projectOrId === 'string' ? projectOrId : projectOrId?.id;
-    const loader = REALM_LOADERS[projectId];
-    if (!loader || this.transitioning) return false;
-    if (this.activeRealmId === projectId) return true;
+  mountRealm(project, instance, chapter) {
+    const meta = REALM_META[project.id];
+    this.disposeActiveRealm();
+    this.activeRealm = instance;
+    this.activeRealmId = project.id;
+    this.activeProject = project;
+    this.engine.setActiveScene(instance.scene, this.realmCamera);
+    document.body.classList.add('realm-active');
+    this.overlay.hidden = false;
+    this.overlay.style.setProperty('--realm-accent', meta.accentHex);
+    this.overlay.style.setProperty('--realm-secondary', meta.secondaryHex || '#38bdf8');
+    this.overlay.classList.add('visible');
+    document.querySelector('#realmDetails').open = false;
+    this.populateRealmStaticUI(project);
+    this.setInfo(this.infoCollapsed);
+    this.director.attach(instance.keyframes, this.pace);
+    if (chapter > 1) this.director.jumpToChapter(chapter - 1, true, { direct: true });
+    this.syncTopControls();
+    this.applyRealmViewOffset();
+    this.engine.canvas.tabIndex = 0;
+    this.engine.canvas.focus({ preventScroll: true });
+    this.update(0);
+  }
 
-    const project = this.projects.find((p) => p.id === projectId);
-    if (!project) return false;
+  unmountRealm() {
+    const previous = this.activeRealmId;
+    this.disposeActiveRealm();
+    this.realmCamera.clearViewOffset();
+    this.engine.setActiveScene(this.engine.scene, this.engine.camera);
+    this.overlay.classList.remove('visible');
+    this.overlay.hidden = true;
+    document.body.classList.remove('realm-active');
+    if (previous) this.city?.triggerMonumentAwakening?.(previous);
+  }
 
-    this.transitioning = true;
-    this.audio?.playWarp?.();
-
-    // Ensure intro overlay & any open modals/shell are closed cleanly
-    this.ui?.enterWorldImmediate?.();
-    if (this.ui?.directoryDialog?.open) this.ui.directoryDialog.close();
-    if (this.ui?.projectDialog?.open) this.ui.projectDialog.close();
-    if (this.ui?.infoDialog?.open) this.ui.infoDialog.close();
-    if (this.ui?.terminal?.isOpen) this.ui.terminal.close();
-
-    // Start lazy module fetch concurrently with camera portal dive!
-    const modPromise = loader();
-    const portalMs = Math.round((CITADEL_CONFIG.portalDuration || 1.1) * 1000);
-
-    if (!fromRealmSwitch && !this.activeRealmId) {
-      // Launch dramatic Citadel camera dive toward the monument core before portal iris peak
-      this.city?.triggerMonumentAwakening?.(projectId);
-      await this.player?.portalDive?.(project, CITADEL_CONFIG.reducedMotion ? 0.12 : 0.44);
-    }
-
-    const accent = REALM_META[projectId]?.accentHex || project.colorHex || '#00ff66';
-
-    await this.playPortalIris(
-      accent,
-      async () => {
-        // Dispose any previous realm strictly BEFORE mounting the new realm -> zero GPU memory growth!
-        this.disposeActiveRealm();
-
-        const mod = await modPromise;
-        const realmInstance = mod.createRealm({
-          engine: this.engine,
-          project,
-          qualityTier: this.engine.qualityTier,
-        });
-
-        this.activeRealmId = projectId;
-        this.activeRealm = realmInstance;
-        this.activeProject = project;
-        this.infoCollapsed = false;
-
-        // Swap shared WebGL2 renderer & EffectComposer cleanly onto the Realm scene
-        this.realmCamera.aspect = window.innerWidth / window.innerHeight;
-        this.realmCamera.fov = 50;
-        this._targetOffsetRatio = window.innerWidth >= 900 ? 1 : 0;
-        this._cameraOffsetRatio = this._targetOffsetRatio;
-        this.applyRealmViewOffset();
-        this.engine.setActiveScene(realmInstance.scene, this.realmCamera);
-
-        document.body.classList.add('realm-active');
-        if (this.overlay) {
-          this.overlay.hidden = false;
-          this.overlay.style.setProperty('--realm-accent', accent);
-          this.overlay.style.setProperty('--realm-secondary', REALM_META[projectId]?.secondaryHex || '#38bdf8');
-          requestAnimationFrame(() => this.overlay.classList.add('visible'));
-        }
-        this.narrativeCard?.classList.remove('collapsed');
-
-        // Mark flagship visited immediately so counter & Citadel conduits stay synced!
-        this.ui?.markVisited?.(project);
-
-        // Attach WorldDirector to this realm's 4 chapter camera keyframes
-        this.director.attach(realmInstance.keyframes, CITADEL_CONFIG.defaultRealmPace);
-        this.populateRealmStaticUI(project);
-        this.syncChapterNarrative(0);
-        this.syncTopControls();
-      },
-      fromRealmSwitch ? Math.round(portalMs * 0.72) : Math.round(portalMs * 0.68)
-    );
-
-    this.transitioning = false;
-    return true;
+  resetToCity() {
+    this.clearTransition();
+    if (this.activeRealm) this.unmountRealm();
   }
 
   async exitToCitadel() {
-    if (!this.activeRealmId || this.transitioning) return;
+    this.clearTransition();
+    const req = this.request = {};
     this.transitioning = true;
-    const prevId = this.activeRealmId;
-    const accent = REALM_META[prevId]?.accentHex || '#00ff66';
-    this.audio?.playWarp?.();
-
-    await this.playPortalIris(
-      accent,
-      async () => {
-        this.disposeActiveRealm();
-        this.activeRealmId = null;
-        this.activeProject = null;
-
-        // Restore shared WebGL2 renderer cleanly back to ROOT_CITADEL
-        this.realmCamera.clearViewOffset();
-        this._cameraOffsetRatio = 0;
-        this._targetOffsetRatio = 0;
-        if (this.player) {
-          this.player.camera.position.copy(this.player.computeThirdPersonCamPos());
-          this.player.currentLookAt.copy(this.player.group.position).add(new THREE.Vector3(0, 2.0, 0));
-          this.player.camera.lookAt(this.player.currentLookAt);
-        }
-        this.engine.setActiveScene(this.engine.scene, this.engine.camera);
-
-        if (this.overlay) {
-          this.overlay.classList.remove('visible');
-          this.overlay.hidden = true;
-        }
-        document.body.classList.remove('realm-active');
-
-        // Pulse the returning monument's golden-emerald conduit in the Citadel plaza!
-        this.city?.triggerMonumentAwakening?.(prevId);
-      },
-      Math.round((CITADEL_CONFIG.portalDuration || 1.1) * 720)
-    );
-
-    this.transitioning = false;
+    const leave = () => {
+      this.unmountRealm();
+      this.ui.enterWorldImmediate();
+      this.ui.navigation.open('base');
+      req.committed = true;
+      this.engine.canvas.focus({ preventScroll: true });
+    };
+    try {
+      if (this.activeRealm) {
+        this.audio?.playWarp?.();
+        await this.playPortalIris(req, REALM_META[this.activeRealmId].accentHex, leave);
+      } else leave();
+    } finally {
+      if (this.request === req) this.clearTransition();
+    }
   }
 
   populateRealmStaticUI(project) {
@@ -461,7 +576,7 @@ export class RealmManager {
       this.continueBtn.textContent = lang === 'it' ? 'CONTINUA ▶' : 'CONTINUE ▶';
     }
     if (this.resumeBtn) {
-      this.resumeBtn.textContent = lang === 'it' ? '↻ RIPRENDI REGIA' : '↻ RESUME DIRECTOR';
+      this.resumeBtn.textContent = lang === 'it' ? 'RIPRENDI' : 'RESUME';
     }
   }
 
@@ -486,6 +601,9 @@ export class RealmManager {
     this.narrativeCard?.classList.add('chapter-swap');
 
     this.updateLiveMetric(chapterIdx, this.director.chapterProgress);
+    document.querySelector('#realmMetricSource').href = ch.sourceUrl || this.activeProject.link;
+    this.syncDemo();
+    if (!this.transitioning) this.ui.navigation.chapter(this.activeRealmId, chapterIdx + 1, this.manualChapter);
   }
 
   updateLiveMetric(chapterIdx, progress) {
@@ -494,7 +612,8 @@ export class RealmManager {
     const ch = meta?.chapters[chapterIdx];
     if (!ch || typeof ch.metricValue !== 'function') return;
     const stats = this.engine.getStats();
-    this.narrMetricVal.textContent = ch.metricValue(progress, stats);
+    const value = String(ch.metricValue(progress, stats, this.getLang()));
+    if (value !== this.narrMetricVal.textContent) this.narrMetricVal.textContent = value;
   }
 
   syncDirectorUI(state) {
@@ -503,32 +622,26 @@ export class RealmManager {
     if (this.playBtn) {
       const playing = state.playing && !state.freeExplore && !state.awaitingStepContinue;
       this.playBtn.innerHTML = playing ? '<span>❚❚</span>' : '<span>▶</span>';
-      this.playBtn.setAttribute('aria-label', playing ? 'Pause director (Space)' : 'Play director (Space)');
+      const label = lang === 'it' ? (playing ? 'Pausa' : 'Riproduci') : (playing ? 'Pause' : 'Play');
+      this.playBtn.setAttribute('aria-label', label);
       this.playBtn.classList.toggle('paused', !playing);
     }
 
     if (this.continueBtn) {
       this.continueBtn.hidden = !state.awaitingStepContinue;
+      if (this.continueBtn.hidden && document.activeElement === this.continueBtn) this.engine.canvas.focus();
     }
 
     if (this.resumeBtn) {
       this.resumeBtn.hidden = !state.freeExplore;
+      if (this.resumeBtn.hidden && document.activeElement === this.resumeBtn) this.engine.canvas.focus();
     }
 
     if (this.modeBadge) {
-      if (state.freeExplore) {
-        this.modeBadge.textContent = lang === 'it' ? 'ESPLORAZIONE LIBERA (IN PAUSA)' : 'FREE EXPLORE (PAUSED)';
-        this.modeBadge.classList.add('free');
-      } else if (state.awaitingStepContinue) {
-        this.modeBadge.textContent = lang === 'it' ? 'STEP · IN ATTESA' : 'STEP · PAUSED';
-        this.modeBadge.classList.remove('free');
-      } else if (!state.playing) {
-        this.modeBadge.textContent = lang === 'it' ? 'REGIA IN PAUSA' : 'DIRECTOR PAUSED';
-        this.modeBadge.classList.remove('free');
-      } else {
-        this.modeBadge.textContent = lang === 'it' ? 'REGIA GUIDATA [F]' : 'GUIDED DIRECTOR [F]';
-        this.modeBadge.classList.remove('free');
-      }
+      this.modeBadge.textContent = state.freeExplore
+        ? (lang === 'it' ? 'Regia' : 'Director') : (lang === 'it' ? 'Esplora' : 'Explore');
+      this.modeBadge.classList.toggle('free', state.freeExplore);
+      this.modeBadge.setAttribute('aria-pressed', String(state.freeExplore));
     }
 
     // Highlight active speed/pace button
@@ -536,6 +649,7 @@ export class RealmManager {
       this.paceBar.querySelectorAll('[data-pace]').forEach((btn) => {
         const val = btn.dataset.pace === 'step' ? 'step' : Number(btn.dataset.pace);
         btn.classList.toggle('active', val === state.pace);
+        btn.setAttribute('aria-pressed', String(val === state.pace));
       });
     }
 
@@ -544,6 +658,7 @@ export class RealmManager {
       this.scrubber.querySelectorAll('.realm-chap-seg').forEach((seg, idx) => {
         seg.classList.toggle('active', idx === state.chapterIndex);
         seg.classList.toggle('done', idx < state.chapterIndex);
+        seg.setAttribute('aria-current', idx === state.chapterIndex ? 'step' : 'false');
         const fill = seg.querySelector('.chap-seg-fill');
         if (fill) {
           const pct = idx < state.chapterIndex ? 100 : idx === state.chapterIndex ? state.chapterProgress * 100 : 0;
@@ -560,6 +675,11 @@ export class RealmManager {
 
   refreshLanguage() {
     this.syncTopControls();
+    if (!this.status.hidden) {
+      const state = this.failed || this.request;
+      const project = this.projects.find((p) => p.id === state?.id);
+      if (project) this.showStatus(project, Boolean(this.failed));
+    }
     if (!this.activeProject) return;
     this.populateRealmStaticUI(this.activeProject);
     this.syncChapterNarrative(this.director.chapterIndex);
@@ -569,22 +689,14 @@ export class RealmManager {
   setQuality(tier) {
     this.syncTopControls();
     this.activeRealm?.setQuality?.(tier);
+    if (this.activeRealm) this.syncDemo();
   }
 
   update(delta) {
     if (!this.activeRealm || !this.activeRealmId) return;
 
-    // Smoothly keep 3D centerpiece framed in unobstructed area when narrative card toggles or viewport resizes
-    const desiredOffset = !this.infoCollapsed && window.innerWidth >= 900 ? 1 : 0;
-    this._targetOffsetRatio = desiredOffset;
-    if (Math.abs(this._cameraOffsetRatio - this._targetOffsetRatio) > 0.002) {
-      const k = CITADEL_CONFIG.reducedMotion ? 1 : 1 - Math.exp(-delta * 8);
-      this._cameraOffsetRatio = THREE.MathUtils.lerp(this._cameraOffsetRatio, this._targetOffsetRatio, k);
-      this.applyRealmViewOffset();
-    }
-
     const dirFrame = this.director.update(delta);
-    this.activeRealm.update(delta, dirFrame);
+    this.activeRealm.update(dirFrame.paused || dirFrame.reducedMotion ? 0 : delta, dirFrame);
 
     // Update live chapter progress bar & tabular metric readout smoothly (~12Hz)
     this._uiTickAccum += delta;
@@ -594,9 +706,9 @@ export class RealmManager {
         `.realm-chap-seg[data-chapter="${dirFrame.chapterIndex}"] .chap-seg-fill`
       );
       if (activeFill) {
-        activeFill.style.width = `${Math.min(100, dirFrame.chapterProgress * 100).toFixed(1)}%`;
+        activeFill.style.width = `${Math.min(100, this.director.chapterProgress * 100).toFixed(1)}%`;
       }
-      this.updateLiveMetric(dirFrame.chapterIndex, dirFrame.chapterProgress);
+      this.updateLiveMetric(dirFrame.chapterIndex, this.director.chapterProgress);
     }
   }
 }

@@ -23,7 +23,7 @@ export class HackerTerminal {
 
     if (!this.root || !this.output || !this.input) return;
     this.bindEvents();
-    this.printBanner();
+
   }
 
   bindEvents() {
@@ -46,6 +46,7 @@ export class HackerTerminal {
     });
 
     this.input.addEventListener('keydown', (e) => {
+      if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === 'Enter') {
         e.preventDefault();
         const raw = this.input.value.trim();
@@ -70,9 +71,8 @@ export class HackerTerminal {
           this.historyIndex = -1;
           this.input.value = '';
         }
-      } else if (e.key === 'Tab') {
-        e.preventDefault();
-        this.autocomplete();
+      } else if (e.key === 'Tab' && !e.shiftKey && this.input.value.trim()) {
+        if (this.autocomplete()) e.preventDefault();
       } else if (e.key === 'Escape') {
         e.preventDefault();
         this.close();
@@ -110,9 +110,10 @@ export class HackerTerminal {
       'exit',
     ];
     const match = candidates.find((c) => c.startsWith(val));
-    if (match) {
+    if (match && match !== val) {
       this.input.value = match;
       this.audio?.playKey?.();
+      return true;
     }
   }
 
@@ -124,16 +125,22 @@ export class HackerTerminal {
   open() {
     if (!this.root) return;
     this.isOpen = true;
+    this.previousFocus = document.activeElement;
+    this.root.inert = false;
+    if (!this.output.childElementCount) this.printBanner();
+    this.input.placeholder = this.ui.lang === 'it' ? 'Scrivi help o cat nexus' : 'Type help or cat nexus';
     this.root.classList.add('open');
     this.root.setAttribute('aria-hidden', 'false');
     // Subtle upward camera pitch so operative & monolith remain visible above the terminal glass
     this.player?.setTerminalOpen?.(true);
     this.audio?.playClick?.();
-    requestAnimationFrame(() => this.input?.focus());
+    requestAnimationFrame(() => { if (this.isOpen) this.input.focus(); });
   }
 
   close() {
-    if (!this.root) return;
+    if (!this.root || !this.isOpen) return;
+    this.root.inert = true;
+    this.previousFocus?.focus({ preventScroll: true });
     this.isOpen = false;
     this.root.classList.remove('open');
     this.root.setAttribute('aria-hidden', 'true');
@@ -167,9 +174,10 @@ export class HackerTerminal {
   }
 
   printBanner() {
-    this.appendLine('CITADEL_OS v5.0 // tty0 — ROOT SHELL & FORMAL AUDIT CONSOLE', 'term-line term-accent');
-    this.appendLine('Mounted: 7 flagship nodes (incl. MERIDIAN + AXIOM Lean 4) + /var/archive/unito', 'term-line term-dim');
-    this.appendLine('Type "help" or click a quick command below. [V] toggles Netrunner Vision.', 'term-line term-dim');
+    this.appendLine('ROOT_CITADEL  /  Antonio Fallea', 'term-line term-accent');
+    this.appendLine(this.ui.lang === 'it'
+      ? 'Shell simulata. Scrivi help o scegli un comando. Tab completa la parola.'
+      : 'Simulated shell. Type help or choose a command. Tab completes a command.', 'term-line term-dim');
   }
 
   resolveProject(query) {
@@ -196,6 +204,7 @@ export class HackerTerminal {
 
   execute(rawCommand) {
     const cmdLine = rawCommand.trim();
+    const it = this.ui.lang === 'it';
     if (!cmdLine) return;
     this.appendLine(`root@citadel:~# ${cmdLine}`, 'term-line term-cmd');
     this.audio?.playKey?.();
@@ -216,18 +225,21 @@ export class HackerTerminal {
     }
 
     if (verb === 'help' || verb === '?') {
-      this.streamLines([
-        { text: 'AVAILABLE COMMANDS:', cls: 'term-line term-violet' },
-        { text: '  ls [/pinned | /var/archive]  List mounted flagship or UniTO archive nodes' },
-        { text: '  lean verify                  Run live Lean 4.16.0 kernel audit on MERIDIAN (92 proofs)' },
-        { text: '  nmap citadel                 Launch 3D sonar & port recon across all 7 Citadel nodes' },
-        { text: '  warp <node>                  Cinematic spline flight to node (meridian, nexus, chronoweave, ...)' },
-        { text: '  enter <node>                 Portal-dive directly into a project\'s dedicated 3D World' },
-        { text: '  cat <node>                   Print node specs & open technical dossier' },
-        { text: '  vision                       Toggle Netrunner 3D Shockwave Cyber-Vision [V]' },
-        { text: '  whoami                       Engineer profile, UniTO OS TA & CV' },
-        { text: '  clear | exit                 Clear terminal or close console' },
-      ], 22);
+      const help = [
+        ['ls /pinned', 'Sette progetti', 'Seven featured projects'],
+        ['ls /var/archive', 'Archivio', 'Archive'],
+        ['lean verify', 'Risultati riportati da MERIDIAN', 'Results reported by MERIDIAN'],
+        ['nmap citadel', 'Sonar simulato sulla mappa', 'Simulated map sonar'],
+        ['warp nexus', 'Raggiungi il monumento', 'Travel to the monument'],
+        ['enter nexus', 'Entra nel mondo', 'Enter the world'],
+        ['cat nexus', 'Leggi la scheda', 'Read the project details'],
+        ['vision', 'Cambia vista', 'Switch view'],
+        ['whoami', 'Profilo e CV', 'Profile and CV'],
+        ['clear / exit', 'Pulisci o chiudi', 'Clear or close'],
+      ];
+      this.streamLines(help.map(([cmd, italian, english]) => ({
+        text: cmd.padEnd(19) + (it ? italian : english),
+      })), 22);
       return;
     }
 
@@ -254,65 +266,30 @@ export class HackerTerminal {
     }
 
     if (verb === 'whoami') {
-      this.streamLines([
-        { text: 'uid=0(antofallea) gid=0(systems_ai) groups=unito_os_ta,studioquattrolab,open_source', cls: 'term-line term-accent' },
-        { text: '  Name     : Antonio Fallea (Turin, Italy)' },
-        { text: '  Role     : CS Undergraduate & OS Teaching Assistant (UniTO) · Full-Stack Dev' },
-        { text: '  Flagship : MERIDIAN + AXIOM (12 exact engines, Lean 4 MCTS prover, 92 proofs, 17-tool MCP)' },
-        { text: '  MCP Stack: 4x indexed on TensorBlock, abordage & Sagargupta16 Awesome MCP' },
-        { text: '  Links    : github.com/antofallea · antoniofallea.pages.dev/Antonio_Fallea_CV.pdf', cls: 'term-line term-cyan' },
-      ], 35);
+      this.close();
+      this.ui.openInfoModal();
       return;
     }
 
     if ((verb === 'lean' && (!arg || arg.includes('verify') || arg.includes('audit'))) || verb === 'axiom') {
-      this.engine?.triggerGlitch?.(0.45, 0.25);
-      const verifyLines = [
-        { text: '[AXIOM] Launching Lean 4.16.0 kernel verification on lean/PvsNP/ ...', cls: 'term-line term-violet' },
-        { text: '  ✓ Foundations.lean         20 theorems  [propext, Quot.sound]  0 sorry', cls: 'term-line term-accent' },
-        { text: '  ✓ BooleanCircuits.lean     11 theorems  [clean]                0 sorry', cls: 'term-line term-accent' },
-        { text: '  ✓ CircuitLowerBounds.lean   9 theorems  [PARITY 2^(n-1) DNF]   0 sorry', cls: 'term-line term-accent' },
-        { text: '  ✓ DecisionTrees.lean        8 theorems  [D(PARITY_n) >= n]     0 sorry', cls: 'term-line term-accent' },
-        { text: '  ✓ CookLevin.lean            3 theorems  [Circuit-SAT <=p 3SAT] 0 sorry', cls: 'term-line term-accent' },
-        { text: '  ✓ Diagonalization.lean      5 theorems  [P != EXP Hierarchy]   0 sorry', cls: 'term-line term-accent' },
-        { text: '  ✓ ProofComplexity.lean      7 theorems  [Resolution/Cook-Reck] 0 sorry', cls: 'term-line term-accent' },
-        { text: '  ✓ ProofWidth.lean           6 theorems  [Width foundations]    0 sorry', cls: 'term-line term-accent' },
-        { text: '  ✓ BSWTradeoff.lean          9 theorems  [Ben-Sasson-Wig 3.3]   0 sorry', cls: 'term-line term-violet' },
-        { text: '  ✓ WilliamsMethod.lean       7 theorems  [branchSAT 6,009x]     0 sorry', cls: 'term-line term-violet' },
-        { text: '  ✓ Barriers.lean             7 theorems  [BGS · RR · AW · KL]   0 sorry', cls: 'term-line term-accent' },
-        { text: '[CERTIFIED] 92/92 theorems kernel-verified · 0 sorry · 0 custom axioms.', cls: 'term-line term-cyan' },
-      ];
-      // Sync live emerald/gold light pulses on MERIDIAN + AXIOM monolith & harmonic chimes during verification!
-      this.streamLines(verifyLines, 68, (item, idx) => {
-        if (idx > 0 && idx < verifyLines.length - 1) {
-          this.city?.triggerMeridianVerifyPulse?.(idx);
-          this.audio?.playVerifyStep?.(idx - 1);
-        } else if (idx === verifyLines.length - 1) {
-          this.city?.triggerMonumentAwakening?.('meridian');
-          this.audio?.playDiscover?.();
-        }
-      });
+      this.streamLines([
+        { text: it ? 'MERIDIAN · riepilogo del progetto' : 'MERIDIAN · project summary', cls: 'term-line term-violet' },
+        { text: it
+          ? '92 teoremi Lean 4 in 11 moduli. Il browser non esegue Lean.'
+          : '92 Lean 4 theorems across 11 modules. Lean does not run in this browser.' },
+        { text: 'github.com/antofallea/meridian#verification', cls: 'term-line term-cyan' },
+      ]);
+      this.city?.triggerMonumentAwakening?.('meridian');
       return;
     }
 
     if (verb === 'nmap' || verb === 'scan') {
-      this.engine?.triggerGlitch?.(0.55, 0.28);
       this.audio?.playSonarPing?.();
-      // Launch a real 3D expanding sonar ring across the wet ground AND on the radar!
       this.city?.triggerSonarWave?.(this.player?.group?.position);
       this.ui?.triggerRadarSonar?.();
-
       this.streamLines([
-        { text: 'Starting Nmap 7.95 ( https://citadel.antofallea.local ) — 3D SONAR ACTIVE', cls: 'term-line term-cyan' },
-        { text: 'HOST             SERVICE               STATE     SIGNAL', cls: 'term-line term-dim' },
-        { text: 'sec-02/meridian  mcp-stdio / lean4     OPEN      17 tools · 92 proofs · 4x MCP', cls: 'term-line term-violet' },
-        { text: 'sec-01/nexus-ai  8000/tcp + grpc/mcp   OPEN      -59.8% tokens · 256->16 GPU', cls: 'term-line term-accent' },
-        { text: 'sec-01/chrono    chronoweave-mcp       OPEN      0.979 trusted@1 · 0.057ms p50', cls: 'term-line term-accent' },
-        { text: 'sec-02/ris       entity-res-bench      OPEN      0.991 F1 (DBLP-ACM) · audited', cls: 'term-line term-cyan' },
-        { text: 'sec-03/vault     8443/tcp + 51820/udp  OPEN      571 req/s · WireGuard X25519', cls: 'term-line term-cyan' },
-        { text: 'sec-04/cyberdeck 10.66.66.10 (kvm)     OPEN      Kali QEMU lab · GNOME 50 HUD', cls: 'term-line term-amber' },
-        { text: 'sec-99/archive   /var/archive/unito    HIDDEN    6 academic & legacy repos', cls: 'term-line term-dim' },
-        { text: 'Nmap done: 7 flagship hosts + 1 hidden vault scanned in 0.42s.', cls: 'term-line term-accent' },
+        { text: it ? 'Sonar simulato · coordinate dei monumenti' : 'Simulated sonar · monument coordinates', cls: 'term-line term-cyan' },
+        ...this.projects.map(({ short, position }) => ({ text: short.padEnd(22) + ' X ' + position.x + '   Z ' + position.z })),
       ], 55);
       return;
     }
@@ -321,8 +298,8 @@ export class HackerTerminal {
       const state = this.ui.toggleVision();
       this.appendLine(
         state
-          ? '[OPTICS] NETRUNNER 3D SHOCKWAVE VISION ENGAGED (Sobel wireframe + 3D tags).'
-          : '[OPTICS] Standard Cyber-Noir AgX HDR optics restored.',
+          ? (it ? 'Vision attiva' : 'Vision on')
+          : (it ? 'Vision disattivata' : 'Vision off'),
         state ? 'term-line term-cyan' : 'term-line term-dim'
       );
       return;
@@ -331,10 +308,10 @@ export class HackerTerminal {
     if (verb === 'warp' || verb === 'ssh' || verb === 'cd' || verb === 'goto') {
       const target = this.resolveProject(arg);
       if (!target || !target.position) {
-        this.appendLine(`ERR: unknown 3D node "${arg}". Try: meridian, nexus, chronoweave, ris, vaultcloud, cyberdeck, portfolio3d`, 'term-line term-amber');
+        this.appendLine(it ? `Mondo sconosciuto «${arg}». Prova ls /pinned` : `Unknown world “${arg}”. Try ls /pinned`, 'term-line term-amber');
         return;
       }
-      this.appendLine(`[WARP] Locking spline trajectory for ${target.short} [${target.position.x}, ${target.position.z}]...`, 'term-line term-accent');
+      this.appendLine(`[WARP] ${target.short}`, 'term-line term-accent');
       this.close();
       this.ui.warpToPlace(target, false);
       return;
@@ -343,10 +320,10 @@ export class HackerTerminal {
     if (verb === 'enter' || verb === 'realm' || verb === 'world') {
       const target = this.resolveProject(arg);
       if (!target || !target.pinned) {
-        this.appendLine(`ERR: unknown flagship world "${arg}". Try: meridian, nexus, chronoweave, ris, vaultcloud, cyberdeck, portfolio3d`, 'term-line term-amber');
+        this.appendLine(it ? `Mondo sconosciuto «${arg}». Prova ls /pinned` : `Unknown world “${arg}”. Try ls /pinned`, 'term-line term-amber');
         return;
       }
-      this.appendLine(`[PORTAL] Opening dedicated 3D Realm for ${target.short}...`, 'term-line term-cyan');
+      this.appendLine(`[PORTAL] ${target.short}`, 'term-line term-cyan');
       this.close();
       this.ui.enterProjectRealm(target);
       return;
@@ -355,7 +332,7 @@ export class HackerTerminal {
     if (verb === 'cat' || verb === 'inspect' || verb === 'open') {
       const target = this.resolveProject(arg);
       if (!target) {
-        this.appendLine(`ERR: node "${arg}" not found. Run "ls /pinned" to inspect available targets.`, 'term-line term-amber');
+        this.appendLine(it ? `Progetto sconosciuto «${arg}». Prova ls /pinned` : `Unknown project “${arg}”. Try ls /pinned`, 'term-line term-amber');
         return;
       }
       if (target.id === 'info') {
@@ -368,12 +345,12 @@ export class HackerTerminal {
         this.ui.openArchiveVault();
         return;
       }
-      this.appendLine(`[DOSSIER] Opening 3D inspection dossier for ${target.short} (${target.link})`, 'term-line term-cyan');
+      this.appendLine(`[DOSSIER] ${target.short}`, 'term-line term-cyan');
       this.close();
       this.ui.openProject(target);
       return;
     }
 
-    this.appendLine(`bash: ${verb}: command not found. Type "help" for available commands.`, 'term-line term-amber');
+    this.appendLine(it ? `Comando sconosciuto «${verb}». Prova help` : `Unknown command “${verb}”. Try help`, 'term-line term-amber');
   }
 }
